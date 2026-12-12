@@ -1,0 +1,156 @@
+---
+# Instala o agente Wazuh (repositório oficial) e aponta pro manager.
+# "wazuh.manager" (DNS interno do Docker) só resolve pra outros
+# containers Docker — VMs libvirt na bridge (linux_targets) não
+# enxergam esse nome, por isso o IP do manager na pentest_network é
+# descoberto na hora e usado diretamente (mesmo problema que os
+# agentes Windows teriam se tivessem usado o nome ao invés do IP).
+# Hosts físicos fora do pentest_lab já chegam aqui com wazuh_manager_ip
+# definido via group_vars (IP da LAN, não o interno da rede Docker) e
+# pulam essa descoberta.
+- name: Descobrir o IP do manager do Wazuh na pentest_network
+  community.docker.docker_container_info:
+    name: "{{ wazuh_manager_container }}"
+  register: _wazuh_manager_info
+  delegate_to: localhost
+  become: false
+  when: wazuh_manager_ip is not defined
+
+- name: Definir fato do IP do manager
+  ansible.builtin.set_fact:
+    wazuh_manager_ip: "{{ _wazuh_manager_info.container.NetworkSettings.Networks[pentest_network_name].IPAddress }}"
+  when: wazuh_manager_ip is not defined
+
+- name: Adicionar o repositório APT do Wazuh (com a chave GPG embutida)
+  ansible.builtin.deb822_repository:
+    name: wazuh
+    types: deb
+    uris: https://packages.wazuh.com/4.x/apt/
+    suites: stable
+    components: main
+    signed_by: https://packages.wazuh.com/key/GPG-KEY-WAZUH
+  become: true
+
+- name: Instalar o pacote wazuh-agent
+  ansible.builtin.apt:
+    name: wazuh-agent
+    state: present
+    update_cache: true
+  become: true
+  environment:
+    WAZUH_MANAGER: "{{ wazuh_manager_ip }}"
+    WAZUH_AGENT_GROUP: linux
+
+- name: Garantir que o agente aponta pro IP certo do manager
+  ansible.builtin.replace:
+    path: /var/ossec/etc/ossec.conf
+    regexp: '<address>[^<]*</address>'
+    replace: "<address>{{ wazuh_manager_ip }}</address>"
+  become: true
+  register: _manager_address
+
+- name: Habilitar e iniciar o wazuh-agent
+  ansible.builtin.systemd:
+    name: wazuh-agent
+    enabled: true
+    state: started
+  become: true
+
+- name: Reiniciar o wazuh-agent se o endereço do manager mudou
+  ansible.builtin.systemd:
+    name: wazuh-agent
+    state: restarted
+  become: true
+  when: _manager_address is changed
+
+# No linux-target (VM do pentest_lab) o auditd já vem instalado via
+# cloud-init. Hosts físicos fora do pentest_lab não passam por
+# cloud-init nenhum — instala aqui se não existir ainda.
+- name: "Instalar o auditd (hosts sem cloud-init)"
+  ansible.builtin.apt:
+    name: auditd
+    state: present
+  become: true
+
+- name: Garantir que o auditd está rodando
+  ansible.builtin.systemd:
+    name: auditd
+    enabled: true
+    state: started
+  become: true
+
+# auditd sem regra nenhuma praticamente não loga nada — o audit.log
+# fica quase vazio, igual o Sysmon sem config. Ruleset conhecido da
+# comunidade (Neo23x0/auditd), equivalente ao SwiftOnSecurity mas pro
+# auditd: cobre execução de processo, mudanças de usuário/grupo, sudo,
+# módulos de kernel, etc.
+- name: Baixar o ruleset de auditd (Neo23x0/auditd)
+  ansible.builtin.get_url:
+    url: https://raw.githubusercontent.com/Neo23x0/auditd/master/audit.rules
+    dest: /etc/audit/rules.d/hardening.rules
+  become: true
+  register: _audit_rules
+
+- name: Recarregar as regras do auditd
+  ansible.builtin.command: augenrules --load
+  become: true
+  when: _audit_rules is changed
+  changed_when: true
+
+- name: Garantir que o agente lê o audit.log no grupo compartilhado "linux" do Wazuh
+  community.docker.docker_container_copy_into:
+    container: "{{ wazuh_manager_container }}"
+    container_path: /var/ossec/etc/shared/linux/agent.conf
+    content: |
+      <agent_config>
+        <localfile>
+          <log_format>audit</log_format>
+          <location>/var/log/audit/audit.log</location>
+        </localfile>
+      </agent_config>
+    mode: "0644"
+  delegate_to: localhost
+  become: false
+  register: _audit_shared_config
+
+- name: Reiniciar o wazuh-agent pra puxar a config compartilhada nova
+  ansible.builtin.systemd:
+    name: wazuh-agent
+    state: restarted
+  become: true
+  when: _audit_shared_config is changed
+
+# --- Monitoramento de eventos Docker (wodle docker-listener) ---
+# Fica na config LOCAL do agente (não no shared group "linux"), porque o
+# linux-target do pentest_lab também está nesse grupo e não roda Docker
+# — colocar lá geraria erro de conexão com o socket à toa. wazuh-modulesd
+# roda como root (confirmado via ps), então lê /var/run/docker.sock sem
+# precisar mexer em grupo/permissão nenhuma.
+- name: Instalar biblioteca Python do Docker (usada pelo wodle docker-listener)
+  ansible.builtin.apt:
+    name: python3-docker
+    state: present
+  become: true
+  when: wazuh_agent_docker_monitoring
+
+- name: Ativar o wodle docker-listener na config local do agente
+  ansible.builtin.blockinfile:
+    path: /var/ossec/etc/ossec.conf
+    insertbefore: '</ossec_config>'
+    marker: "<!-- {mark} ANSIBLE MANAGED BLOCK: docker-listener -->"
+    block: |
+      <wodle name="docker-listener">
+        <disabled>no</disabled>
+        <run_on_start>yes</run_on_start>
+        <attempts>5</attempts>
+      </wodle>
+  become: true
+  when: wazuh_agent_docker_monitoring
+  register: _docker_listener_config
+
+- name: Reiniciar o wazuh-agent pra ativar o docker-listener
+  ansible.builtin.systemd:
+    name: wazuh-agent
+    state: restarted
+  become: true
+  when: _docker_listener_config is changed

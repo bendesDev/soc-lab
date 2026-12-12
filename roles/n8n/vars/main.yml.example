@@ -1,0 +1,9 @@
+---
+# Copie para vars/main.yml (gitignored) e preencha. Ver .gitignore.
+
+# Chave de criptografia das credenciais do n8n. FIXA aqui de propósito —
+# se não definir, o n8n gera uma aleatória e guarda só dentro do volume;
+# ao recriar container/volume, TODAS as credenciais salvas viram lixo
+# indecifrável. Com a chave fixa a instância é reproduzível. Gere a sua:
+#   openssl rand -hex 32
+n8n_encryption_key: "COLE_AQUI_UMA_CHAVE_HEX_DE_32_BYTES"

@@ -1,0 +1,663 @@
+{
+  "uid": "wazuh-html",
+  "title": "Wazuh — Visão SOC",
+  "tags": [
+    "wazuh",
+    "soc",
+    "business-text",
+    "business-charts"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "editable": true,
+  "refresh": "1m",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "ds",
+        "label": "Datasource",
+        "type": "datasource",
+        "query": "grafana-opensearch-datasource",
+        "regex": "/^Wazuh/",
+        "current": {
+          "text": "Wazuh - OpenSearch",
+          "value": "PE99292205C524AA1"
+        },
+        "hide": 2
+      },
+      {
+        "name": "filtro",
+        "label": "Filtro (Lucene)",
+        "type": "textbox",
+        "query": "*",
+        "current": {
+          "text": "*",
+          "value": "*"
+        },
+        "hide": 0,
+        "description": "Ex.: agent.name:workstation, rule.groups:sshd, NOT rule.groups:sca"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "marcusolsson-dynamictext-panel",
+      "title": "",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 2
+      },
+      "datasource": {
+        "type": "grafana-opensearch-datasource",
+        "uid": "${ds}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-opensearch-datasource",
+            "uid": "${ds}"
+          },
+          "queryType": "lucene",
+          "query": "$filtro",
+          "timeField": "timestamp",
+          "metrics": [
+            {
+              "id": "1",
+              "type": "count"
+            }
+          ],
+          "bucketAggs": [
+            {
+              "id": "2",
+              "type": "terms",
+              "field": "rule.level",
+              "settings": {
+                "size": "20",
+                "order": "desc",
+                "orderBy": "_count",
+                "min_doc_count": "1"
+              }
+            }
+          ]
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "grafana-opensearch-datasource",
+            "uid": "${ds}"
+          },
+          "queryType": "lucene",
+          "query": "$filtro",
+          "timeField": "timestamp",
+          "metrics": [
+            {
+              "id": "1",
+              "type": "count"
+            }
+          ],
+          "bucketAggs": [
+            {
+              "id": "2",
+              "type": "terms",
+              "field": "agent.name",
+              "settings": {
+                "size": "50",
+                "order": "desc",
+                "orderBy": "_count",
+                "min_doc_count": "1"
+              }
+            }
+          ]
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "grafana-opensearch-datasource",
+            "uid": "${ds}"
+          },
+          "queryType": "lucene",
+          "query": "$filtro",
+          "timeField": "timestamp",
+          "metrics": [
+            {
+              "id": "1",
+              "type": "count"
+            }
+          ],
+          "bucketAggs": [
+            {
+              "id": "2",
+              "type": "terms",
+              "field": "rule.mitre.tactic",
+              "settings": {
+                "size": "1",
+                "order": "desc",
+                "orderBy": "_count",
+                "min_doc_count": "1"
+              }
+            }
+          ]
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "grafana-opensearch-datasource",
+            "uid": "${ds}"
+          },
+          "queryType": "lucene",
+          "query": "($filtro) AND rule.level:>=12",
+          "timeField": "timestamp",
+          "metrics": [
+            {
+              "id": "1",
+              "type": "raw_data",
+              "settings": {
+                "size": "1",
+                "sortDirection": "desc"
+              }
+            }
+          ],
+          "bucketAggs": []
+        }
+      ],
+      "transparent": true,
+      "options": {
+        "renderMode": "data",
+        "content": "<div class=\"bar\">{{status data}}</div>",
+        "defaultContent": "<div class=\"empty\">Nenhum alerta no período selecionado.</div>",
+        "helpers": "const H = context.handlebars;\nconst SEV = (l) => { l = Number(l);\n  if (l >= 15) return { k: 'crit', label: 'Crítico' };\n  if (l >= 12) return { k: 'high', label: 'Alto' };\n  if (l >= 7)  return { k: 'med',  label: 'Médio' };\n  return { k: 'low', label: 'Baixo' }; };\nconst attn = (l) => Number(l) >= 12;\nconst fmt = (n) => Number(n || 0).toLocaleString('pt-BR');\nconst esc = (s) => H.escapeExpression(s == null ? '' : String(s));\nconst toDate = (t) => new Date(isNaN(Number(t)) ? t : Number(t));\nconst ago = (t) => { const m = Math.round((Date.now() - toDate(t).getTime()) / 60000);\n  if (m < 1) return 'agora'; if (m < 60) return `há ${m} min`;\n  const h = Math.round(m / 60); return h < 24 ? `há ${h} h` : `há ${Math.round(h / 24)} d`; };\nconst when = (t) => toDate(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });\nconst list = (v) => { if (typeof v === 'string') { try { return JSON.parse(v); } catch (e) { return v.split(','); } } return v || []; };\nconst SHIELD = '<svg viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M8 .8 1.8 3.2v4.3c0 3.6 2.6 6.6 6.2 7.7 3.6-1.1 6.2-4.1 6.2-7.7V3.2L8 .8Zm0 1.6 4.7 1.8v3.3c0 2.8-1.9 5.2-4.7 6.2-2.8-1-4.7-3.4-4.7-6.2V4.2L8 2.4Z\"/></svg>';\n// Nível neutro por padrão; ganha cor e nome só quando pede atenção.\nconst level = (l) => attn(l) ? `<span class=\"lvl ${SEV(l).k}\">${SEV(l).label} · ${esc(l)}</span>` : `<span class=\"lvl\">${esc(l)}</span>`;\nconst shield = (l) => `<span class=\"ic ${attn(l) ? SEV(l).k : ''}\">${SHIELD}</span>`;\nconst tags = (a, n) => list(a).slice(0, n).map(x => `<span class=\"tag\">${esc(String(x).trim())}</span>`).join('');\n\nH.registerHelper('status', (data) => {\n  const lv = data[0] || [], ag = data[1] || [], mi = data[2] || [], last = (data[3] || [])[0];\n  const by = { crit: 0, high: 0, med: 0, low: 0 };\n  lv.forEach(r => { by[SEV(r['rule.level']).k] += Number(r.Count || 0); });\n  const total = by.crit + by.high + by.med + by.low, hot = by.crit + by.high;\n  const lead = hot\n    ? `<div class=\"lead bad\">${SHIELD}<span><b>${fmt(hot)} ${hot === 1 ? 'alerta pede' : 'alertas pedem'} atenção</b>` +\n      (by.crit ? ` · <span class=\"crit\">${fmt(by.crit)} crítico</span>` : '') + (by.high ? ` · <span class=\"high\">${fmt(by.high)} alto</span>` : '') +\n      (last ? `<span class=\"muted\"> — último ${ago(last.timestamp)} em ${esc(last['agent.name'])}: ${esc(last['rule.description'])}</span>` : '') + `</span></div>`\n    : `<div class=\"lead\">${SHIELD}<span><b>Nada pedindo atenção</b><span class=\"muted\"> — nenhum alerta nível 12+ no período</span></span></div>`;\n  const fact = (v, l) => `<span><b class=\"num\">${v}</b> <span class=\"muted\">${l}</span></span>`;\n  return new H.SafeString(lead + `<div class=\"facts\">` +\n    fact(fmt(total), 'alertas') +\n    fact(fmt(by.med), 'médios') +\n    fact(fmt(by.low), 'baixos') +\n    fact(fmt(ag.length), ag.length === 1 ? 'agente' : 'agentes') +\n    (mi[0] ? fact(esc(mi[0]['rule.mitre.tactic']), 'tática mais vista') : '') + `</div>`);\n});",
+        "styles": "--ink-2: rgba(127,127,127,.95); --hair: rgba(127,127,127,.2); --wash: rgba(127,127,127,.07);\n--high: #ec835a; --crit: #d03b3b; --bar: rgba(127,127,127,.55);\nfont-family: -apple-system, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif; font-size: 13px; line-height: 1.45;\n.muted { color: var(--ink-2); }\n.num { font-variant-numeric: tabular-nums; }\n.empty { color: var(--ink-2); padding: 16px 4px; }\n.ic { display: inline-flex; color: var(--ink-2); opacity: .7; }\n.ic.high { color: var(--high); opacity: 1; } .ic.crit { color: var(--crit); opacity: 1; }\n.lvl { font-size: 12px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }\n.lvl.high, .lvl.crit { font-weight: 600; padding: 0 7px; border-radius: 2em; border: 1px solid currentColor; }\n.lvl.high { color: var(--high); } .lvl.crit { color: var(--crit); }\n.tag { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; line-height: 17px;\n  background: var(--wash); color: var(--ink-2); margin-right: 4px; }\n.rows > div { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 10px; align-items: start;\n  padding: 8px 2px; border-bottom: 1px solid var(--hair); }\n.rows > div:last-child { border-bottom: 0; }\n.rows .ic { margin-top: 3px; }\n.ttl { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.sub { font-size: 12px; color: var(--ink-2); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.end { text-align: right; white-space: nowrap; }\n.end b { display: block; font-variant-numeric: tabular-nums; }\n.meter { height: 3px; border-radius: 2px; background: var(--hair); margin-top: 6px; }\n.meter i { display: block; height: 100%; border-radius: 2px; background: var(--bar); }\n.meter i.high { background: var(--high); } .meter i.crit { background: var(--crit); }\n\n.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; height: 100%;\n  padding: 0 4px; }\n.lead { display: flex; align-items: center; gap: 8px; color: var(--ink-2); min-width: 0; }\n.lead > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.lead:not(.bad) b { opacity: .9; }\n.lead.bad { color: var(--crit); }\n.lead .high { color: var(--high); font-weight: 600; } .lead .crit { color: var(--crit); font-weight: 600; }\n.facts { display: flex; flex-wrap: wrap; gap: 4px 20px; }",
+        "wrap": false,
+        "editor": {
+          "language": "html",
+          "format": "auto"
+        },
+        "editors": [
+          "helpers",
+          "styles"
+        ],
+        "contentPartials": [],
+        "externalStyles": [],
+        "afterRender": ""
+      }
+    },
+    {
+      "id": 2,
+      "type": "volkovlabs-echarts-panel",
+      "title": "Volume por severidade",
+      "description": "Faixas oficiais do Wazuh: 0–6 baixo, 7–11 médio, 12–14 alto, 15 crítico. Só alto e crítico têm cor.",
+      "gridPos": {
+        "x": 0,
+        "y": 2,
+        "w": 15,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-opensearch-datasource",
+        "uid": "${ds}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-opensearch-datasource",
+            "uid": "${ds}"
+          },
+          "queryType": "lucene",
+          "query": "$filtro",
+          "timeField": "timestamp",
+          "metrics": [
+            {
+              "id": "1",
+              "type": "count"
+            }
+          ],
+          "bucketAggs": [
+            {
+              "id": "2",
+              "type": "terms",
+              "field": "rule.level",
+              "settings": {
+                "size": "20",
+                "order": "desc",
+                "orderBy": "_term",
+                "min_doc_count": "1"
+              }
+            },
+            {
+              "id": "3",
+              "type": "date_histogram",
+              "field": "timestamp",
+              "settings": {
+                "interval": "auto",
+                "min_doc_count": "0"
+              }
+            }
+          ]
+        }
+      ],
+      "options": {
+        "editorMode": "code",
+        "renderer": "canvas",
+        "map": "none",
+        "getOption": "const theme = context.grafana.theme;\nconst ink = theme.colors.text.secondary, rule = theme.colors.border.weak, surface = theme.colors.background.primary;\nconst HIGH = '#ec835a', CRIT = '#d03b3b';\n// Baixo/médio em cinza (dois tons); só alto/crítico têm cor.\nconst BANDS = [\n  { label: 'Baixo',   color: theme.isDark ? '#4a4a47' : '#c9c8c2' },\n  { label: 'Médio',   color: theme.isDark ? '#7d7c76' : '#8f8e88' },\n  { label: 'Alto',    color: HIGH }, { label: 'Crítico', color: CRIT }];\nconst band = (l) => (l = Number(l)) >= 15 ? 3 : l >= 12 ? 2 : l >= 7 ? 1 : 0;\nconst fmt = (n) => Number(n || 0).toLocaleString('pt-BR');\nconst series = context.panel.data.series;\nconst col = (fr, name) => ((fr && fr.fields.find(f => f.name === name)) || { values: [] }).values;\nconst num = (fr) => fr.fields.find(f => f.type === 'number');\nconst heat = ['rgba(127,127,127,0.06)', theme.isDark ? '#d6d5d0' : '#3a3a37'];\nconst base = { backgroundColor: 'transparent', textStyle: { color: ink, fontFamily: \"-apple-system, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif\" },\n  tooltip: { backgroundColor: surface, borderColor: rule, textStyle: { color: theme.colors.text.primary } } };\nconst axis = { axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: ink } };\n\nconst acc = BANDS.map(() => new Map()), times = new Set(), tot = [0, 0, 0, 0];\nseries.forEach(fr => { const v = num(fr); if (!v) return;\n  const b = band((v.labels || {})['rule.level']);\n  col(fr, 'Time').forEach((ts, i) => { const n = Number(v.values[i]) || 0; times.add(ts); tot[b] += n;\n    acc[b].set(ts, (acc[b].get(ts) || 0) + n); }); });\nconst xs = [...times].sort((a, b) => a - b);\nreturn { ...base,\n  tooltip: { ...base.tooltip, trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(127,127,127,0.08)' } },\n    formatter: ps => `${new Date(ps[0].value[0]).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}<br>` +\n      (ps.slice().reverse().filter(p => p.value[1]).map(p => `${p.marker}${p.seriesName}: <b>${fmt(p.value[1])}</b>`).join('<br>') || 'sem alertas') },\n  legend: { top: 0, left: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, textStyle: { color: ink },\n    formatter: n => `${n} ${fmt(tot[BANDS.findIndex(b => b.label === n)])}` },\n  grid: { left: 0, right: 4, top: 30, bottom: 0, containLabel: true },\n  xAxis: { type: 'time', ...axis, axisLine: { show: true, lineStyle: { color: rule } }, splitLine: { show: false } },\n  yAxis: { type: 'value', minInterval: 1, ...axis, splitLine: { lineStyle: { color: rule, type: [2, 4] } } },\n  series: BANDS.map((b, i) => ({ name: b.label, type: 'bar', stack: 'v', barMaxWidth: 16,\n    itemStyle: { color: b.color }, emphasis: { focus: 'series' }, data: xs.map(t => [t, acc[i].get(t) || 0]) })) };",
+        "editor": {
+          "format": "auto"
+        },
+        "themeEditor": {
+          "name": "default",
+          "config": "{}"
+        },
+        "visualEditor": {
+          "code": "",
+          "dataset": [],
+          "series": []
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "volkovlabs-echarts-panel",
+      "title": "Padrão horário",
+      "description": "Alertas somados por dia da semana e hora. Mais escuro = mais alertas. Borda vermelha = teve alerta nível 12+.",
+      "gridPos": {
+        "x": 15,
+        "y": 2,
+        "w": 9,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-opensearch-datasource",
+        "uid": "${ds}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-opensearch-datasource",
+            "uid": "${ds}"
+          },
+          "queryType": "lucene",
+          "query": "$filtro",
+          "timeField": "timestamp",
+          "metrics": [
+            {
+              "id": "1",
+              "type": "count"
+            }
+          ],
+          "bucketAggs": [
+            {
+              "id": "9",
+              "type": "date_histogram",
+              "field": "timestamp",
+              "settings": {
+                "interval": "1h",
+                "min_doc_count": "0"
+              }
+            }
+          ]
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "grafana-opensearch-datasource",
+            "uid": "${ds}"
+          },
+          "queryType": "lucene",
+          "query": "($filtro) AND rule.level:>=12",
+          "timeField": "timestamp",
+          "metrics": [
+            {
+              "id": "1",
+              "type": "count"
+            }
+          ],
+          "bucketAggs": [
+            {
+              "id": "9",
+              "type": "date_histogram",
+              "field": "timestamp",
+              "settings": {
+                "interval": "1h",
+                "min_doc_count": "0"
+              }
+            }
+          ]
+        }
+      ],
+      "options": {
+        "editorMode": "code",
+        "renderer": "canvas",
+        "map": "none",
+        "getOption": "const theme = context.grafana.theme;\nconst ink = theme.colors.text.secondary, rule = theme.colors.border.weak, surface = theme.colors.background.primary;\nconst HIGH = '#ec835a', CRIT = '#d03b3b';\n// Baixo/médio em cinza (dois tons); só alto/crítico têm cor.\nconst BANDS = [\n  { label: 'Baixo',   color: theme.isDark ? '#4a4a47' : '#c9c8c2' },\n  { label: 'Médio',   color: theme.isDark ? '#7d7c76' : '#8f8e88' },\n  { label: 'Alto',    color: HIGH }, { label: 'Crítico', color: CRIT }];\nconst band = (l) => (l = Number(l)) >= 15 ? 3 : l >= 12 ? 2 : l >= 7 ? 1 : 0;\nconst fmt = (n) => Number(n || 0).toLocaleString('pt-BR');\nconst series = context.panel.data.series;\nconst col = (fr, name) => ((fr && fr.fields.find(f => f.name === name)) || { values: [] }).values;\nconst num = (fr) => fr.fields.find(f => f.type === 'number');\nconst heat = ['rgba(127,127,127,0.06)', theme.isDark ? '#d6d5d0' : '#3a3a37'];\nconst base = { backgroundColor: 'transparent', textStyle: { color: ink, fontFamily: \"-apple-system, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif\" },\n  tooltip: { backgroundColor: surface, borderColor: rule, textStyle: { color: theme.colors.text.primary } } };\nconst axis = { axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: ink } };\n\nconst DAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];\nconst g = Array.from({ length: 7 }, () => new Array(24).fill(0)), hot = Array.from({ length: 7 }, () => new Array(24).fill(0));\nseries.forEach(fr => { const v = num(fr); if (!v) return; const into = fr.refId === 'B' ? hot : g;\n  col(fr, 'Time').forEach((ts, i) => { const d = new Date(ts); into[d.getDay()][d.getHours()] += Number(v.values[i]) || 0; }); });\nconst data = []; let max = 1;\ng.forEach((row, d) => row.forEach((n, h) => { max = Math.max(max, n);\n  data.push({ value: [h, d, n, hot[d][h]], itemStyle: hot[d][h] ? { borderColor: CRIT, borderWidth: 2 } : undefined }); }));\nreturn { ...base,\n  tooltip: { ...base.tooltip, formatter: p => `${DAYS[p.value[1]]}, ${String(p.value[0]).padStart(2, '0')}h<br><b>${fmt(p.value[2])}</b> alertas` +\n    (p.value[3] ? `<br><span style=\"color:${CRIT}\">● ${fmt(p.value[3])} alto/crítico</span>` : '') },\n  grid: { left: 0, right: 0, top: 0, bottom: 0, containLabel: true },\n  xAxis: { type: 'category', data: [...Array(24).keys()].map(h => String(h).padStart(2, '0')), ...axis,\n    axisLabel: { color: ink, interval: 3 } },\n  yAxis: { type: 'category', data: DAYS, inverse: true, ...axis },\n  visualMap: { show: false, min: 0, max, dimension: 2, inRange: { color: heat } },\n  series: [{ type: 'heatmap', data, itemStyle: { borderColor: surface, borderWidth: 2, borderRadius: 3 } }] };",
+        "editor": {
+          "format": "auto"
+        },
+        "themeEditor": {
+          "name": "default",
+          "config": "{}"
+        },
+        "visualEditor": {
+          "code": "",
+          "dataset": [],
+          "series": []
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "volkovlabs-echarts-panel",
+      "title": "Agentes por dia",
+      "description": "Volume diário por agente. Ao lado do nome: total no período e, em vermelho, quantos foram nível 12+. Borda vermelha = dia com alerta grave.",
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "grafana-opensearch-datasource",
+        "uid": "${ds}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-opensearch-datasource",
+            "uid": "${ds}"
+          },
+          "queryType": "lucene",
+          "query": "$filtro",
+          "timeField": "timestamp",
+          "metrics": [
+            {
+              "id": "1",
+              "type": "count"
+            }
+          ],
+          "bucketAggs": [
+            {
+              "id": "2",
+              "type": "terms",
+              "field": "agent.name",
+              "settings": {
+                "size": "20",
+                "order": "desc",
+                "orderBy": "_term",
+                "min_doc_count": "1"
+              }
+            },
+            {
+              "id": "9",
+              "type": "date_histogram",
+              "field": "timestamp",
+              "settings": {
+                "interval": "1h",
+                "min_doc_count": "0"
+              }
+            }
+          ]
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "grafana-opensearch-datasource",
+            "uid": "${ds}"
+          },
+          "queryType": "lucene",
+          "query": "($filtro) AND rule.level:>=12",
+          "timeField": "timestamp",
+          "metrics": [
+            {
+              "id": "1",
+              "type": "count"
+            }
+          ],
+          "bucketAggs": [
+            {
+              "id": "2",
+              "type": "terms",
+              "field": "agent.name",
+              "settings": {
+                "size": "20",
+                "order": "desc",
+                "orderBy": "_term",
+                "min_doc_count": "1"
+              }
+            },
+            {
+              "id": "9",
+              "type": "date_histogram",
+              "field": "timestamp",
+              "settings": {
+                "interval": "1h",
+                "min_doc_count": "0"
+              }
+            }
+          ]
+        }
+      ],
+      "options": {
+        "editorMode": "code",
+        "renderer": "canvas",
+        "map": "none",
+        "getOption": "const theme = context.grafana.theme;\nconst ink = theme.colors.text.secondary, rule = theme.colors.border.weak, surface = theme.colors.background.primary;\nconst HIGH = '#ec835a', CRIT = '#d03b3b';\n// Baixo/médio em cinza (dois tons); só alto/crítico têm cor.\nconst BANDS = [\n  { label: 'Baixo',   color: theme.isDark ? '#4a4a47' : '#c9c8c2' },\n  { label: 'Médio',   color: theme.isDark ? '#7d7c76' : '#8f8e88' },\n  { label: 'Alto',    color: HIGH }, { label: 'Crítico', color: CRIT }];\nconst band = (l) => (l = Number(l)) >= 15 ? 3 : l >= 12 ? 2 : l >= 7 ? 1 : 0;\nconst fmt = (n) => Number(n || 0).toLocaleString('pt-BR');\nconst series = context.panel.data.series;\nconst col = (fr, name) => ((fr && fr.fields.find(f => f.name === name)) || { values: [] }).values;\nconst num = (fr) => fr.fields.find(f => f.type === 'number');\nconst heat = ['rgba(127,127,127,0.06)', theme.isDark ? '#d6d5d0' : '#3a3a37'];\nconst base = { backgroundColor: 'transparent', textStyle: { color: ink, fontFamily: \"-apple-system, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif\" },\n  tooltip: { backgroundColor: surface, borderColor: rule, textStyle: { color: theme.colors.text.primary } } };\nconst axis = { axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: ink } };\n\nconst key = ts => { const d = new Date(ts); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };\nconst tot = new Map(), hot = new Map(), days = new Map(), sum = new Map(), hotSum = new Map();\nseries.forEach(fr => { const v = num(fr); if (!v) return;\n  const ag = (v.labels || {})['agent.name'] || '?', isHot = fr.refId === 'B';\n  if (!isHot && !sum.has(ag)) sum.set(ag, 0);\n  col(fr, 'Time').forEach((ts, i) => { const n = Number(v.values[i]) || 0, k = key(ts);\n    if (!days.has(k)) days.set(k, ts);\n    if (!n) return;\n    const m = isHot ? hot : tot; m.set(ag + '|' + k, (m.get(ag + '|' + k) || 0) + n);\n    const s = isHot ? hotSum : sum; s.set(ag, (s.get(ag) || 0) + n); }); });\nconst dayKeys = [...days.entries()].sort((a, b) => a[1] - b[1]).map(e => e[0]);\nconst dlabel = k => new Date(days.get(k)).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });\nconst ags = [...sum.keys()].sort((a, b) => (hotSum.get(b) || 0) - (hotSum.get(a) || 0) || sum.get(b) - sum.get(a));\nconst data = []; let max = 1;\nags.forEach((ag, y) => dayKeys.forEach((k, x) => { const n = tot.get(ag + '|' + k) || 0, h = hot.get(ag + '|' + k) || 0;\n  max = Math.max(max, n); data.push({ value: [x, y, n, h], itemStyle: h ? { borderColor: CRIT, borderWidth: 2 } : undefined }); }));\nreturn { ...base,\n  tooltip: { ...base.tooltip, formatter: p => `${ags[p.value[1]]} · ${dlabel(dayKeys[p.value[0]])}<br><b>${fmt(p.value[2])}</b> alertas` +\n    (p.value[3] ? `<br><span style=\"color:${CRIT}\">● ${fmt(p.value[3])} alto/crítico</span>` : '') },\n  grid: { left: 0, right: 0, top: 0, bottom: 0, containLabel: true },\n  xAxis: { type: 'category', data: dayKeys.map(dlabel), ...axis, axisLabel: { color: ink, hideOverlap: true } },\n  yAxis: { type: 'category', data: ags, inverse: true, ...axis,\n    axisLabel: { color: ink, formatter: ag => `{n|${ag}}  {c|${fmt(sum.get(ag))}}` + (hotSum.get(ag) ? `  {h|● ${fmt(hotSum.get(ag))}}` : ''),\n      rich: { n: { color: theme.colors.text.primary, fontWeight: 600 }, c: { color: ink }, h: { color: CRIT, fontWeight: 600 } } } },\n  visualMap: { show: false, min: 0, max, dimension: 2, inRange: { color: heat } },\n  series: [{ type: 'heatmap', data, itemStyle: { borderColor: surface, borderWidth: 2, borderRadius: 3 } }] };",
+        "editor": {
+          "format": "auto"
+        },
+        "themeEditor": {
+          "name": "default",
+          "config": "{}"
+        },
+        "visualEditor": {
+          "code": "",
+          "dataset": [],
+          "series": []
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "marcusolsson-dynamictext-panel",
+      "title": "Detecções",
+      "description": "Regras mais disparadas, com os agentes onde apareceram, táticas MITRE ATT&CK e quando foram vistas pela última vez. Nível 12+ sobe pro topo.",
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 12,
+        "h": 13
+      },
+      "datasource": {
+        "type": "grafana-opensearch-datasource",
+        "uid": "${ds}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-opensearch-datasource",
+            "uid": "${ds}"
+          },
+          "queryType": "lucene",
+          "query": "$filtro",
+          "timeField": "timestamp",
+          "metrics": [
+            {
+              "id": "1",
+              "type": "count"
+            },
+            {
+              "id": "5",
+              "type": "max",
+              "field": "timestamp"
+            }
+          ],
+          "bucketAggs": [
+            {
+              "id": "2",
+              "type": "terms",
+              "field": "rule.description",
+              "settings": {
+                "size": "12",
+                "order": "desc",
+                "orderBy": "_count",
+                "min_doc_count": "1"
+              }
+            },
+            {
+              "id": "3",
+              "type": "terms",
+              "field": "rule.level",
+              "settings": {
+                "size": "1",
+                "order": "desc",
+                "orderBy": "_count",
+                "min_doc_count": "1"
+              }
+            },
+            {
+              "id": "4",
+              "type": "terms",
+              "field": "agent.name",
+              "settings": {
+                "size": "5",
+                "order": "desc",
+                "orderBy": "_count",
+                "min_doc_count": "1"
+              }
+            }
+          ]
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "grafana-opensearch-datasource",
+            "uid": "${ds}"
+          },
+          "queryType": "lucene",
+          "query": "$filtro",
+          "timeField": "timestamp",
+          "metrics": [
+            {
+              "id": "1",
+              "type": "count"
+            }
+          ],
+          "bucketAggs": [
+            {
+              "id": "2",
+              "type": "terms",
+              "field": "rule.mitre.tactic",
+              "settings": {
+                "size": "15",
+                "order": "desc",
+                "orderBy": "_count",
+                "min_doc_count": "1"
+              }
+            },
+            {
+              "id": "3",
+              "type": "terms",
+              "field": "rule.description",
+              "settings": {
+                "size": "30",
+                "order": "desc",
+                "orderBy": "_count",
+                "min_doc_count": "1"
+              }
+            }
+          ]
+        }
+      ],
+      "transparent": false,
+      "options": {
+        "renderMode": "data",
+        "content": "{{detections data}}",
+        "defaultContent": "<div class=\"empty\">Nenhum alerta no período selecionado.</div>",
+        "helpers": "const H = context.handlebars;\nconst SEV = (l) => { l = Number(l);\n  if (l >= 15) return { k: 'crit', label: 'Crítico' };\n  if (l >= 12) return { k: 'high', label: 'Alto' };\n  if (l >= 7)  return { k: 'med',  label: 'Médio' };\n  return { k: 'low', label: 'Baixo' }; };\nconst attn = (l) => Number(l) >= 12;\nconst fmt = (n) => Number(n || 0).toLocaleString('pt-BR');\nconst esc = (s) => H.escapeExpression(s == null ? '' : String(s));\nconst toDate = (t) => new Date(isNaN(Number(t)) ? t : Number(t));\nconst ago = (t) => { const m = Math.round((Date.now() - toDate(t).getTime()) / 60000);\n  if (m < 1) return 'agora'; if (m < 60) return `há ${m} min`;\n  const h = Math.round(m / 60); return h < 24 ? `há ${h} h` : `há ${Math.round(h / 24)} d`; };\nconst when = (t) => toDate(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });\nconst list = (v) => { if (typeof v === 'string') { try { return JSON.parse(v); } catch (e) { return v.split(','); } } return v || []; };\nconst SHIELD = '<svg viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M8 .8 1.8 3.2v4.3c0 3.6 2.6 6.6 6.2 7.7 3.6-1.1 6.2-4.1 6.2-7.7V3.2L8 .8Zm0 1.6 4.7 1.8v3.3c0 2.8-1.9 5.2-4.7 6.2-2.8-1-4.7-3.4-4.7-6.2V4.2L8 2.4Z\"/></svg>';\n// Nível neutro por padrão; ganha cor e nome só quando pede atenção.\nconst level = (l) => attn(l) ? `<span class=\"lvl ${SEV(l).k}\">${SEV(l).label} · ${esc(l)}</span>` : `<span class=\"lvl\">${esc(l)}</span>`;\nconst shield = (l) => `<span class=\"ic ${attn(l) ? SEV(l).k : ''}\">${SHIELD}</span>`;\nconst tags = (a, n) => list(a).slice(0, n).map(x => `<span class=\"tag\">${esc(String(x).trim())}</span>`).join('');\n\nH.registerHelper('detections', (data) => {\n  const by = new Map();\n  (data[0] || []).forEach(r => {\n    const k = r['rule.description'];\n    const d = by.get(k) || { name: k, level: r['rule.level'], n: 0, last: 0, agents: [], tactics: [] };\n    d.n += Number(r.Count || 0); d.last = Math.max(d.last, Number(r.Max || 0)); d.agents.push(r['agent.name']);\n    by.set(k, d);\n  });\n  (data[1] || []).forEach(r => { const d = by.get(r['rule.description']); if (d) d.tactics.push(r['rule.mitre.tactic']); });\n  const rows = [...by.values()].sort((a, b) => (attn(b.level) - attn(a.level)) || (b.n - a.n));\n  if (!rows.length) return new H.SafeString('<div class=\"empty\">Nenhuma detecção no período.</div>');\n  const max = Math.max(...rows.map(r => r.n));\n  return new H.SafeString('<div class=\"rows\">' + rows.map(r => `\n    <div title=\"${esc(r.name)}\">${shield(r.level)}\n      <div style=\"min-width:0\"><div class=\"ttl\">${esc(r.name)}</div>\n        <div class=\"sub\">${r.agents.map(esc).join(', ')} · visto ${ago(r.last)}${r.tactics.length ? ' · ' : ''}${tags(r.tactics, 2)}</div>\n        <div class=\"meter\"><i class=\"${attn(r.level) ? SEV(r.level).k : ''}\" style=\"width:${Math.max(2, Math.round(r.n / max * 100))}%\"></i></div></div>\n      <div class=\"end\"><b>${fmt(r.n)}</b>${level(r.level)}</div>\n    </div>`).join('') + '</div>');\n});",
+        "styles": "--ink-2: rgba(127,127,127,.95); --hair: rgba(127,127,127,.2); --wash: rgba(127,127,127,.07);\n--high: #ec835a; --crit: #d03b3b; --bar: rgba(127,127,127,.55);\nfont-family: -apple-system, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif; font-size: 13px; line-height: 1.45;\n.muted { color: var(--ink-2); }\n.num { font-variant-numeric: tabular-nums; }\n.empty { color: var(--ink-2); padding: 16px 4px; }\n.ic { display: inline-flex; color: var(--ink-2); opacity: .7; }\n.ic.high { color: var(--high); opacity: 1; } .ic.crit { color: var(--crit); opacity: 1; }\n.lvl { font-size: 12px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }\n.lvl.high, .lvl.crit { font-weight: 600; padding: 0 7px; border-radius: 2em; border: 1px solid currentColor; }\n.lvl.high { color: var(--high); } .lvl.crit { color: var(--crit); }\n.tag { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; line-height: 17px;\n  background: var(--wash); color: var(--ink-2); margin-right: 4px; }\n.rows > div { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 10px; align-items: start;\n  padding: 8px 2px; border-bottom: 1px solid var(--hair); }\n.rows > div:last-child { border-bottom: 0; }\n.rows .ic { margin-top: 3px; }\n.ttl { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.sub { font-size: 12px; color: var(--ink-2); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.end { text-align: right; white-space: nowrap; }\n.end b { display: block; font-variant-numeric: tabular-nums; }\n.meter { height: 3px; border-radius: 2px; background: var(--hair); margin-top: 6px; }\n.meter i { display: block; height: 100%; border-radius: 2px; background: var(--bar); }\n.meter i.high { background: var(--high); } .meter i.crit { background: var(--crit); }",
+        "wrap": false,
+        "editor": {
+          "language": "html",
+          "format": "auto"
+        },
+        "editors": [
+          "helpers",
+          "styles"
+        ],
+        "contentPartials": [],
+        "externalStyles": [],
+        "afterRender": ""
+      }
+    },
+    {
+      "id": 6,
+      "type": "marcusolsson-dynamictext-panel",
+      "title": "Últimos alertas",
+      "description": "Os 50 alertas mais recentes. Passe o mouse para ver o log completo.",
+      "gridPos": {
+        "x": 12,
+        "y": 17,
+        "w": 12,
+        "h": 13
+      },
+      "datasource": {
+        "type": "grafana-opensearch-datasource",
+        "uid": "${ds}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-opensearch-datasource",
+            "uid": "${ds}"
+          },
+          "queryType": "lucene",
+          "query": "$filtro",
+          "timeField": "timestamp",
+          "metrics": [
+            {
+              "id": "1",
+              "type": "raw_data",
+              "settings": {
+                "size": "50",
+                "sortDirection": "desc"
+              }
+            }
+          ],
+          "bucketAggs": []
+        }
+      ],
+      "transparent": false,
+      "options": {
+        "renderMode": "allRows",
+        "content": "{{feed data}}",
+        "defaultContent": "<div class=\"empty\">Nenhum alerta no período selecionado.</div>",
+        "helpers": "const H = context.handlebars;\nconst SEV = (l) => { l = Number(l);\n  if (l >= 15) return { k: 'crit', label: 'Crítico' };\n  if (l >= 12) return { k: 'high', label: 'Alto' };\n  if (l >= 7)  return { k: 'med',  label: 'Médio' };\n  return { k: 'low', label: 'Baixo' }; };\nconst attn = (l) => Number(l) >= 12;\nconst fmt = (n) => Number(n || 0).toLocaleString('pt-BR');\nconst esc = (s) => H.escapeExpression(s == null ? '' : String(s));\nconst toDate = (t) => new Date(isNaN(Number(t)) ? t : Number(t));\nconst ago = (t) => { const m = Math.round((Date.now() - toDate(t).getTime()) / 60000);\n  if (m < 1) return 'agora'; if (m < 60) return `há ${m} min`;\n  const h = Math.round(m / 60); return h < 24 ? `há ${h} h` : `há ${Math.round(h / 24)} d`; };\nconst when = (t) => toDate(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });\nconst list = (v) => { if (typeof v === 'string') { try { return JSON.parse(v); } catch (e) { return v.split(','); } } return v || []; };\nconst SHIELD = '<svg viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M8 .8 1.8 3.2v4.3c0 3.6 2.6 6.6 6.2 7.7 3.6-1.1 6.2-4.1 6.2-7.7V3.2L8 .8Zm0 1.6 4.7 1.8v3.3c0 2.8-1.9 5.2-4.7 6.2-2.8-1-4.7-3.4-4.7-6.2V4.2L8 2.4Z\"/></svg>';\n// Nível neutro por padrão; ganha cor e nome só quando pede atenção.\nconst level = (l) => attn(l) ? `<span class=\"lvl ${SEV(l).k}\">${SEV(l).label} · ${esc(l)}</span>` : `<span class=\"lvl\">${esc(l)}</span>`;\nconst shield = (l) => `<span class=\"ic ${attn(l) ? SEV(l).k : ''}\">${SHIELD}</span>`;\nconst tags = (a, n) => list(a).slice(0, n).map(x => `<span class=\"tag\">${esc(String(x).trim())}</span>`).join('');\n\nH.registerHelper('feed', (rows) => {\n  rows = rows || [];\n  if (!rows.length) return new H.SafeString('<div class=\"empty\">Nenhum alerta no período.</div>');\n  return new H.SafeString('<div class=\"rows\">' + rows.map(r => `\n    <div title=\"${esc(r.full_log)}\">${shield(r['rule.level'])}\n      <div style=\"min-width:0\"><div class=\"ttl\">${esc(r['rule.description'])}</div>\n        <div class=\"sub\">${esc(r['agent.name'])} · #${esc(r['rule.id'])} · ${tags(r['rule.groups'], 3)}</div></div>\n      <div class=\"end\"><span class=\"muted\" title=\"${when(r.timestamp)}\">${ago(r.timestamp)}</span><br>${level(r['rule.level'])}</div>\n    </div>`).join('') + '</div>');\n});",
+        "styles": "--ink-2: rgba(127,127,127,.95); --hair: rgba(127,127,127,.2); --wash: rgba(127,127,127,.07);\n--high: #ec835a; --crit: #d03b3b; --bar: rgba(127,127,127,.55);\nfont-family: -apple-system, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif; font-size: 13px; line-height: 1.45;\n.muted { color: var(--ink-2); }\n.num { font-variant-numeric: tabular-nums; }\n.empty { color: var(--ink-2); padding: 16px 4px; }\n.ic { display: inline-flex; color: var(--ink-2); opacity: .7; }\n.ic.high { color: var(--high); opacity: 1; } .ic.crit { color: var(--crit); opacity: 1; }\n.lvl { font-size: 12px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }\n.lvl.high, .lvl.crit { font-weight: 600; padding: 0 7px; border-radius: 2em; border: 1px solid currentColor; }\n.lvl.high { color: var(--high); } .lvl.crit { color: var(--crit); }\n.tag { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; line-height: 17px;\n  background: var(--wash); color: var(--ink-2); margin-right: 4px; }\n.rows > div { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 10px; align-items: start;\n  padding: 8px 2px; border-bottom: 1px solid var(--hair); }\n.rows > div:last-child { border-bottom: 0; }\n.rows .ic { margin-top: 3px; }\n.ttl { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.sub { font-size: 12px; color: var(--ink-2); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.end { text-align: right; white-space: nowrap; }\n.end b { display: block; font-variant-numeric: tabular-nums; }\n.meter { height: 3px; border-radius: 2px; background: var(--hair); margin-top: 6px; }\n.meter i { display: block; height: 100%; border-radius: 2px; background: var(--bar); }\n.meter i.high { background: var(--high); } .meter i.crit { background: var(--crit); }",
+        "wrap": false,
+        "editor": {
+          "language": "html",
+          "format": "auto"
+        },
+        "editors": [
+          "helpers",
+          "styles"
+        ],
+        "contentPartials": [],
+        "externalStyles": [],
+        "afterRender": ""
+      }
+    }
+  ]
+}

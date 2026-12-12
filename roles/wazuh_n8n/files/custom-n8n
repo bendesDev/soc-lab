@@ -1,0 +1,58 @@
+#!/var/ossec/framework/python/bin/python3
+# Integração custom do Wazuh: empurra cada alerta (nível >= o configurado
+# no ossec.conf) pro webhook do n8n — o dispatcher do mini-SOAR, que
+# roteia por MITRE/rule.groups pros playbooks. Gerenciado pelo Ansible
+# (roles/wazuh_n8n). NÃO editar à mão no container: é sobrescrito no apply.
+#
+# Convenção de args do integrator do Wazuh:
+#   argv[1] = caminho do arquivo com o alerta (JSON)
+#   argv[2] = api_key (<api_key> do ossec.conf; aqui não usado)
+#   argv[3] = hook_url (<hook_url> do ossec.conf) = webhook do n8n
+import sys
+import json
+import ssl
+import urllib.request
+
+LOG = "/var/ossec/logs/integrations.log"
+
+
+def log(msg):
+    try:
+        with open(LOG, "a") as f:
+            f.write("custom-n8n: %s\n" % msg)
+    except Exception:
+        pass
+
+
+def main(argv):
+    if len(argv) < 4 or not argv[3]:
+        log("hook_url ausente (argv=%s)" % argv)
+        return
+    alert_file, hook_url = argv[1], argv[3]
+    try:
+        with open(alert_file) as f:
+            content = f.read()
+        try:
+            alert = json.loads(content)
+        except json.JSONDecodeError:
+            # fallback: primeira linha é o JSON do alerta
+            alert = json.loads(content.splitlines()[0])
+    except Exception as e:
+        log("falha lendo alerta %s: %s" % (alert_file, e))
+        return
+
+    data = json.dumps(alert).encode("utf-8")
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE  # webhook http; e lab é cert autoassinado
+    req = urllib.request.Request(
+        hook_url, data=data,
+        headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        urllib.request.urlopen(req, timeout=10, context=ctx)
+    except Exception as e:
+        log("falha POST %s: %s" % (hook_url, e))
+
+
+if __name__ == "__main__":
+    main(sys.argv)

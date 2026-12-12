@@ -1,0 +1,89 @@
+---
+- name: Validar que as senhas do Caldera foram definidas
+  ansible.builtin.assert:
+    that:
+      - caldera_red_password | length > 0
+      - caldera_red_password != "TROQUE_AQUI"
+      - caldera_blue_password | length > 0
+    fail_msg: >-
+      Defina caldera_red_password/caldera_blue_password em
+      roles/caldera/vars/main.yml (ver vars/main.yml.example).
+
+- name: Criar diretórios do Caldera
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0750"
+  loop:
+    - "{{ caldera_dir }}"
+    - "{{ caldera_dir }}/secrets"
+
+# Clona a release fixada COM submódulos (os plugins do Caldera são
+# submódulos git — sem --recursive a UI/stockpile/sandcat não vêm).
+- name: Clonar o fonte do Caldera na versão fixada (com plugins)
+  ansible.builtin.git:
+    repo: "{{ caldera_repo }}"
+    dest: "{{ caldera_src_dir }}"
+    version: "{{ caldera_version }}"
+    recursive: true
+    depth: 1
+    force: false
+  register: _caldera_clone
+
+# Chaves de cripto geradas uma única vez e lidas de volta nos applies
+# seguintes (o lookup 'password' cria o arquivo se não existir, senão
+# lê). Ficam em {{ caldera_dir }}/secrets, fora do git. Trocar essas
+# chaves invalida tudo que o Caldera já tiver criptografado.
+- name: Gerar/ler as chaves de criptografia do Caldera
+  ansible.builtin.set_fact:
+    caldera_encryption_key: "{{ lookup('password', caldera_dir + '/secrets/encryption_key chars=ascii_letters,digits length=32') }}"
+    caldera_crypt_salt: "{{ lookup('password', caldera_dir + '/secrets/crypt_salt chars=ascii_letters,digits length=16') }}"
+    caldera_api_key_red: "{{ lookup('password', caldera_dir + '/secrets/api_key_red chars=ascii_letters,digits length=30') }}"
+    caldera_api_key_blue: "{{ lookup('password', caldera_dir + '/secrets/api_key_blue chars=ascii_letters,digits length=30') }}"
+
+- name: Renderizar o conf/local.yml do Caldera
+  ansible.builtin.template:
+    src: local.yml.j2
+    dest: "{{ caldera_src_dir }}/conf/local.yml"
+    mode: "0640"
+  register: _caldera_conf
+
+- name: Verificar se a imagem do Caldera já foi construída
+  community.docker.docker_image_info:
+    name: "{{ caldera_image }}"
+  register: _caldera_image_info
+
+# Build local do fonte fixado. Demorado (compila a UI VueJS + agentes
+# Go). Só roda se a imagem ainda não existe — a tag da imagem embute a
+# versão ({{ caldera_image }}), então bumpar caldera_version já força o
+# rebuild. Não disparar por "clone changed": o git module reporta
+# changed num clone raso mesmo na mesma tag, e um rebuild de 6 GB a cada
+# apply quebraria a ideia de idempotência.
+- name: Construir a imagem do Caldera (demorado na primeira vez)
+  ansible.builtin.command:
+    cmd: >-
+      docker build --build-arg VARIANT={{ caldera_variant }}
+      -t {{ caldera_image }} .
+    chdir: "{{ caldera_src_dir }}"
+  when: _caldera_image_info.images | length == 0
+  changed_when: true
+
+- name: Renderizar o docker-compose.yml do Caldera
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ caldera_dir }}/docker-compose.yml"
+    mode: "0640"
+  register: _caldera_compose
+
+- name: Subir o Caldera
+  community.docker.docker_compose_v2:
+    project_src: "{{ caldera_dir }}"
+    state: present
+    # Recria o container se o compose ou o local.yml mudou.
+    recreate: "{{ 'always' if (_caldera_compose is changed or _caldera_conf is changed) else 'auto' }}"
+
+- name: Mostrar como chegar no Caldera
+  ansible.builtin.debug:
+    msg:
+      - "Caldera: http://localhost:{{ caldera_port }}  (login red / sua senha)"
+      - "Na pentest_lab: http://{{ caldera_pentest_ip }}:{{ caldera_port }} (é o que os agentes usam)"

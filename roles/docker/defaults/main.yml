@@ -1,0 +1,12 @@
+---
+# Default do próprio Docker (/var/lib/docker). Troque se quiser os dados
+# dos containers num disco/partição específico da sua máquina.
+docker_data_root: /var/lib/docker
+docker_user: "{{ ansible_user_id }}"
+
+# IPv6 nas redes Docker (bridge). Default false. Ligue se o host tiver
+# IPv4 de saída quebrado/parcial (containers por padrão só ganham rede
+# IPv4) — sem isso, qualquer coisa que precise sair pra internet de
+# dentro de um container trava até estourar timeout.
+docker_enable_ipv6: false
+docker_ipv6_fixed_cidr: "fd00:dead:beef::/48"

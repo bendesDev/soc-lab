@@ -1,0 +1,115 @@
+<!--
+  Regras locais do Wazuh manager — gerenciado pelo Ansible (roles/wazuh_rules).
+
+  Detecções de "discovery" e "defense evasion" em Linux, derivadas das
+  regras Sigma de auditd (SigmaHQ) e validadas contra os TTPs reais que o
+  MITRE Caldera executou na caldera-target. Dependem da telemetria do
+  auditd Neo23x0 (roles/auditd_rules): captura de execve com chave
+  process_creation.
+
+  Espelham o grupo nativo audit_detections (92600-92649): if_group audit +
+  pcre2 em audit.execve.aN + tag <mitre>. IDs no range de usuário (100300+).
+  O ps (T1057) já é coberto nativamente pela regra 92604 — não repetimos.
+-->
+<group name="local,audit_detections,">
+
+  <!-- T1033 — System Owner/User Discovery
+       Sigma: linux/auditd/execve/lnx_auditd_user_discovery.yml (encaixe 1:1).
+       Caldera rodou: whoami. -->
+  <rule id="100300" level="6">
+    <if_group>audit</if_group>
+    <field name="audit.execve.a0" type="pcre2">^(whoami|id|hostname|uname|users|who|w|last)$</field>
+    <description>Discovery: System Owner/User Discovery via $(audit.execve.a0).</description>
+    <mitre>
+      <id>T1033</id>
+    </mitre>
+    <group>discovery,sigma_lnx_auditd_user_discovery,</group>
+  </rule>
+
+  <!-- T1069.001 — Permission Groups Discovery (Local)
+       Sigma: linux/process_creation/proc_creation_lnx_local_groups.yml
+       (traduzido de process_creation -> auditd execve).
+       Caldera rodou: groups. -->
+  <rule id="100301" level="6">
+    <if_group>audit</if_group>
+    <field name="audit.execve.a0" type="pcre2">^groups$</field>
+    <description>Discovery: Local groups enumerated via groups command.</description>
+    <mitre>
+      <id>T1069.001</id>
+    </mitre>
+    <group>discovery,sigma_lnx_local_groups,</group>
+  </rule>
+
+  <rule id="100302" level="6">
+    <if_group>audit</if_group>
+    <field name="audit.execve.a0" type="pcre2">^(cat|head|tail|less|more|nano|vi|vim|ed|grep|awk)$</field>
+    <match type="pcre2">/etc/g(roup|shadow)</match>
+    <description>Discovery: Local groups file (/etc/group) read with a file tool.</description>
+    <mitre>
+      <id>T1069.001</id>
+    </mitre>
+    <group>discovery,sigma_lnx_local_groups,</group>
+  </rule>
+
+  <!-- T1087.001 — Account Discovery (Local Account)
+       Sigma: linux/process_creation/proc_creation_lnx_local_account.yml.
+       A regra Sigma NÃO cobria 'cut' — o Caldera usou exatamente
+       'cut -d: -f1 /etc/passwd'; aqui o incluímos. -->
+  <rule id="100303" level="6">
+    <if_group>audit</if_group>
+    <field name="audit.execve.a0" type="pcre2">^(cat|head|tail|less|more|nano|vi|vim|ed|cut|awk|sed|grep)$</field>
+    <match type="pcre2">/etc/(passwd|shadow|master\.passwd|sudoers)</match>
+    <description>Discovery: Local account files (/etc/passwd|shadow) read with a file tool.</description>
+    <mitre>
+      <id>T1087.001</id>
+    </mitre>
+    <group>discovery,sigma_lnx_local_account,</group>
+  </rule>
+
+  <!-- T1016 — System Network Configuration Discovery
+       Sigma: linux/process_creation/proc_creation_lnx_system_network_discovery.yml.
+       Nível baixo (3): 'ip'/'ss' são chamados por serviços o tempo todo
+       (fidelidade baixa) — mantemos a tag MITRE sem gerar ruído alto. -->
+  <rule id="100304" level="3">
+    <if_group>audit</if_group>
+    <field name="audit.execve.a0" type="pcre2">^(ifconfig|ip|ss|netstat|route|iptables|ufw|firewall-cmd|systemd-resolve)$</field>
+    <description>Discovery: System network configuration enumerated via $(audit.execve.a0).</description>
+    <mitre>
+      <id>T1016</id>
+    </mitre>
+    <group>discovery,sigma_lnx_system_network_discovery,</group>
+  </rule>
+
+  <!-- T1018 — Remote System Discovery
+       Sigma: linux/process_creation/proc_creation_lnx_remote_system_discovery.yml.
+       Caldera tentou 'arp' (falhou no payload, mas a regra fica pronta). -->
+  <rule id="100305" level="6">
+    <if_group>audit</if_group>
+    <field name="audit.execve.a0" type="pcre2">^arp$</field>
+    <description>Discovery: Remote System Discovery via arp.</description>
+    <mitre>
+      <id>T1018</id>
+    </mitre>
+    <group>discovery,sigma_lnx_remote_system_discovery,</group>
+  </rule>
+
+  <!-- T1070.003 — Indicator Removal: Clear Command History
+       Sigma: linux/builtin/lnx_shell_clear_cmd_history.yml.
+       ATENÇÃO/cobertura parcial: pega as variantes via execve
+       (rm/shred/truncate/ln em *_history). A variante que o Caldera usou
+       ('> $HOME/.bash_history') é redirecionamento de shell (builtin),
+       NÃO gera execve e NÃO é pega aqui — fechar isso exige uma watch de
+       auditoria no arquivo de histórico (TODO em roles/auditd_rules).
+       Nível 10: evasão é mais sério que discovery. -->
+  <rule id="100306" level="10">
+    <if_group>audit</if_group>
+    <field name="audit.execve.a0" type="pcre2">^(rm|shred|truncate|ln)$</field>
+    <match type="pcre2">(bash|zsh|sh)_history</match>
+    <description>Defense Evasion: Shell command-history file tampering via $(audit.execve.a0).</description>
+    <mitre>
+      <id>T1070.003</id>
+    </mitre>
+    <group>defense_evasion,sigma_lnx_shell_clear_cmd_history,</group>
+  </rule>
+
+</group>

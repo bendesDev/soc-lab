@@ -1,0 +1,18 @@
+---
+- name: Criar diretório do node_exporter
+  ansible.builtin.file:
+    path: "{{ node_exporter_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Escrever docker-compose.yml do node_exporter
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ node_exporter_dir }}/docker-compose.yml"
+    mode: "0644"
+
+- name: Subir o node_exporter
+  community.docker.docker_compose_v2:
+    project_src: "{{ node_exporter_dir }}"
+    state: present
+  become: true

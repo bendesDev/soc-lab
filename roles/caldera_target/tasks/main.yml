@@ -1,0 +1,104 @@
+---
+- name: Validar que a senha do caldera-target foi definida
+  ansible.builtin.assert:
+    that:
+      - caldera_target_password | length > 0
+      - caldera_target_password != "CHANGE_ME"
+    fail_msg: >-
+      caldera_target_password não foi definido em
+      roles/caldera_target/vars/main.yml.
+
+- name: Descobrir a bridge Linux por trás da rede Docker do pentest_lab
+  community.docker.docker_network_info:
+    name: "{{ pentest_network_name }}"
+  register: _pentest_net_info
+
+- name: Definir fato da bridge do caldera-target
+  ansible.builtin.set_fact:
+    caldera_target_bridge: "br-{{ _pentest_net_info.network.Id[:12] }}"
+
+- name: Verificar se a imagem base do Debian já existe
+  ansible.builtin.stat:
+    path: "{{ caldera_target_storage_dir }}/debian-12-base.qcow2"
+  register: _debian_base_stat
+
+# Só baixa se faltar. A base é compartilhada com o linux_target e, depois
+# que uma VM a usa, o libvirt a chowna pra libvirt-qemu — reusar o
+# get_url aqui tentava reescrever um arquivo que o labuser não possui
+# mais e quebrava. Com o guard, uma base já presente é deixada em paz.
+- name: Baixar a cloud image oficial do Debian 12 (base, compartilhada) — só se faltar
+  ansible.builtin.get_url:
+    url: "{{ caldera_target_image_url }}"
+    dest: "{{ caldera_target_storage_dir }}/debian-12-base.qcow2"
+  when: not _debian_base_stat.stat.exists
+
+- name: Criar o disco da VM como overlay da imagem base (copy-on-write)
+  ansible.builtin.command:
+    cmd: >-
+      qemu-img create -f qcow2 -F qcow2
+      -b {{ caldera_target_storage_dir }}/debian-12-base.qcow2
+      {{ caldera_target_storage_dir }}/{{ caldera_target_name }}.qcow2
+    creates: "{{ caldera_target_storage_dir }}/{{ caldera_target_name }}.qcow2"
+  register: _disk_created
+
+- name: Expandir o disco da VM (só logo depois de criado)
+  ansible.builtin.command:
+    cmd: >-
+      qemu-img resize {{ caldera_target_storage_dir }}/{{ caldera_target_name }}.qcow2
+      {{ caldera_target_disk_gb }}G
+  when: _disk_created is changed
+
+- name: Renderizar arquivos do cloud-init (NoCloud)
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ caldera_target_storage_dir }}/{{ caldera_target_name }}-{{ item }}"
+    mode: "0644"
+  loop:
+    - user-data.yml
+    - meta-data.yml
+    - network-config.yml
+  register: _cloudinit_files
+
+- name: Verificar se a ISO cidata já existe
+  ansible.builtin.stat:
+    path: "{{ caldera_target_storage_dir }}/{{ caldera_target_name }}-cidata.iso"
+  register: _caldera_target_cidata_iso
+
+- name: Criar a ISO cidata do cloud-init
+  ansible.builtin.command:
+    cmd: >-
+      xorriso -as mkisofs -o {{ caldera_target_storage_dir }}/{{ caldera_target_name }}-cidata.iso
+      -V cidata -J -R -graft-points
+      user-data={{ caldera_target_storage_dir }}/{{ caldera_target_name }}-user-data.yml
+      meta-data={{ caldera_target_storage_dir }}/{{ caldera_target_name }}-meta-data.yml
+      network-config={{ caldera_target_storage_dir }}/{{ caldera_target_name }}-network-config.yml
+  when: _cloudinit_files is changed or not _caldera_target_cidata_iso.stat.exists
+
+- name: Verificar se o domínio libvirt do caldera-target já existe
+  ansible.builtin.command:
+    cmd: virsh --connect qemu:///system dominfo {{ caldera_target_name }}
+  register: _caldera_target_domain_check
+  changed_when: false
+  failed_when: false
+
+- name: Criar e iniciar a VM caldera-target (cloud-init, sem instalação manual)
+  ansible.builtin.command:
+    cmd: >-
+      virt-install --connect qemu:///system
+      --name {{ caldera_target_name }}
+      --memory {{ caldera_target_memory_mb }} --vcpus {{ caldera_target_vcpus }}
+      --osinfo name=debian12
+      --import
+      --disk path={{ caldera_target_storage_dir }}/{{ caldera_target_name }}.qcow2,bus=virtio
+      --disk path={{ caldera_target_storage_dir }}/{{ caldera_target_name }}-cidata.iso,device=cdrom,bus=sata
+      --network bridge={{ caldera_target_bridge }},model=virtio
+      --graphics vnc,listen=127.0.0.1,port={{ caldera_target_vnc_port }}
+      --noautoconsole
+  when: _caldera_target_domain_check.rc != 0
+
+- name: Garantir que a VM NÃO sobe sozinha com o host
+  # Mesma decisão do linux-target: fica desligada por padrão (RAM), o
+  # labuser liga na mão (virsh start caldera-target) quando for testar.
+  community.libvirt.virt:
+    name: "{{ caldera_target_name }}"
+    autostart: false

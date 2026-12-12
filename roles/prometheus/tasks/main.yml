@@ -1,0 +1,24 @@
+---
+- name: Criar diretório do Prometheus
+  ansible.builtin.file:
+    path: "{{ prometheus_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Escrever prometheus.yml
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: "{{ prometheus_dir }}/prometheus.yml"
+    mode: "0644"
+
+- name: Escrever docker-compose.yml do Prometheus
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ prometheus_dir }}/docker-compose.yml"
+    mode: "0644"
+
+- name: Subir o Prometheus
+  community.docker.docker_compose_v2:
+    project_src: "{{ prometheus_dir }}"
+    state: present
+  become: true

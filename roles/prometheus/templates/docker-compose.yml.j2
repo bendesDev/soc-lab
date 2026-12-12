@@ -1,0 +1,22 @@
+# Gerenciado pelo Ansible (roles/prometheus) — não editar à mão.
+#
+# network_mode: host de propósito, ver comentário em defaults/main.yml —
+# é o único jeito de "localhost" no prometheus.yml apontar pros
+# exporters da própria máquina (que também rodam em host).
+services:
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: {{ prometheus_container_name }}
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - {{ prometheus_dir }}/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time={{ prometheus_retention }}"
+      - "--web.listen-address=:{{ prometheus_port }}"
+
+volumes:
+  prometheus_data:

@@ -1,0 +1,29 @@
+---
+# Config do auditd baseada no Neo23x0/auditd (Best Practice Configuration,
+# Nextron Systems) — telemetria ampla pra casar com as regras Sigma de
+# auditd. Deploy em /etc/audit/rules.d/audit.rules + augenrules --load.
+
+# UID_MIN do host. Debian/Ubuntu e RHEL7+/Fedora usam 1000. A task
+# detecta do /etc/login.defs em tempo de execução; isto é só fallback.
+auditd_uid_min: 1000
+
+# -e 2 torna a config imutável até o próximo reboot (hardening). No lab
+# fica mutável (false) pra permitir iterar as regras sem reiniciar a VM.
+auditd_rules_immutable: false
+
+# As regras com subj_type=... exigem SELinux. Nossos hosts usam AppArmor
+# (Debian) ou nenhum LSM (CachyOS), então ficam fora por padrão — senão
+# só geram "audit rule ... is invalid" no dmesg. Ligue só em host SELinux.
+auditd_rules_selinux: false
+
+# Se true, remove outros *.rules de /etc/audit/rules.d pra que o ruleset
+# do Neo23x0 seja a ÚNICA fonte (evita conflito com o -D inicial). Deixe
+# false numa máquina que já tenha regras de auditd que você quer manter.
+auditd_rules_purge_others: true
+
+# Se true, a captura de execve ganha o filtro -F auid>=UID_MIN -F
+# auid!=unset, restringindo a comandos de USUÁRIO humano (corta root,
+# daemons e processos de container). Use em estação de trabalho / host
+# Docker pra não afogar o SIEM. Nas VMs-alvo deixe false: num alvo de
+# pentest o atacante pode rodar como qualquer uid, então queremos tudo.
+auditd_rules_execve_user_only: false

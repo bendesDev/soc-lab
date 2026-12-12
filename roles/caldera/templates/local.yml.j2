@@ -1,0 +1,65 @@
+# Gerenciado pelo Ansible (roles/caldera) — não editar à mão.
+# local.yml tem prioridade sobre conf/default.yml do Caldera.
+ability_refresh: 60
+api_key_blue: {{ caldera_api_key_blue }}
+api_key_red: {{ caldera_api_key_red }}
+app.contact.dns.domain: mycaldera.caldera
+app.contact.dns.socket: 0.0.0.0:8853
+app.contact.html: /weather
+app.contact.http: http://0.0.0.0:{{ caldera_port }}
+app.contact.tcp: 0.0.0.0:7010
+app.contact.udp: 0.0.0.0:7011
+app.contact.websocket: 0.0.0.0:7012
+app.contact.ftp.host: 0.0.0.0
+app.contact.ftp.port: 2222
+app.contact.ftp.pword: caldera
+app.contact.ftp.server.dir: ftp_dir
+app.contact.ftp.user: caldera_user
+objects.planners.default: atomic
+# Geradas uma vez e persistidas em {{ caldera_dir }}/secrets/ (fora do
+# git). Se mudarem, os dados já criptografados no Caldera quebram.
+crypt_salt: {{ caldera_crypt_salt }}
+encryption_key: {{ caldera_encryption_key }}
+exfil_dir: /tmp/caldera
+reachable_host_traits:
+- remote.host.fqdn
+- remote.host.ip
+host: 0.0.0.0
+plugins:
+- access
+- atomic
+- compass
+- debrief
+# emu: CTID Adversary Emulation Library (perfis de APTs reais). No 1º
+# start com ele habilitado, o Caldera baixa a biblioteca do CTID pra
+# plugins/emu/data (precisa de internet). Os binários extras (Windows:
+# mimikatz, psexec, etc.) ficam de fora — rodar plugins/emu/download_
+# payloads.sh só quando formos emular APT em alvo Windows.
+- emu
+- fieldmanual
+- manx
+- response
+- sandcat
+- stockpile
+- training
+port: {{ caldera_port }}
+reports_dir: /tmp
+auth.login.handler.module: default
+requirements:
+  go:
+    command: go version
+    type: installed_program
+    version: 1.19
+  python:
+    attr: version
+    module: sys
+    type: python_module
+    version: 3.9.0
+# As senhas passam por | to_json para serem SEMPRE string: o Caldera
+# compara user.password == password (string do form), então uma senha
+# só de dígitos viraria int no YAML e nunca casaria no login.
+users:
+  blue:
+    blue: {{ caldera_blue_password | to_json }}
+  red:
+    red: {{ caldera_red_password | to_json }}

@@ -1,0 +1,19 @@
+---
+reverse_proxy_dir: /home/labuser/soc-lab/reverse-proxy
+reverse_proxy_container_name: reverse-proxy
+# nginx fixo: o sub_filter (injeção de CSS) é nativo do nginx; o módulo é
+# estável, então aqui a fixação é só higiene de reprodutibilidade.
+reverse_proxy_image_tag: "1.27-alpine"
+
+# Mesma rede 'edge' criada pela role authelia (roda antes no play).
+reverse_proxy_edge_network: edge
+
+reverse_proxy_lab_domain: "{{ dns_domain | default('lab') }}"
+# IP deste laptop na LAN.
+reverse_proxy_lan_ip: "{{ dns_lan_ip | default('192.168.1.10') }}"
+# A 443 é do dashboard do Wazuh — o proxy publica HTTPS em 8443.
+reverse_proxy_https_port: 8443
+
+# Liga/desliga a injeção de CSS/JS de marca (o restyle). Com false, o
+# proxy só roteia + TLS (útil pra isolar problema de auth do de estilo).
+reverse_proxy_inject_css: true

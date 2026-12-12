@@ -1,0 +1,66 @@
+# Gerenciado pelo Ansible (roles/grafana) — não editar à mão.
+services:
+  grafana:
+    image: grafana/grafana:{{ grafana_image_tag }}
+    container_name: {{ grafana_container_name }}
+    restart: always
+    ports:
+      - "{{ grafana_port }}:3000"
+    environment:
+      # Business Text (marcusolsson-dynamictext-panel) e Business Charts
+      # (volkovlabs-echarts-panel) — usados pelo dashboard wazuh-html.
+      - GF_INSTALL_PLUGINS=grafana-opensearch-datasource,marcusolsson-dynamictext-panel,volkovlabs-echarts-panel
+      # Sem isso o Grafana sanitiza o HTML do Business Text (some style/classe).
+      - GF_PANELS_DISABLE_SANITIZE_HTML=true
+      - GF_SECURITY_ADMIN_PASSWORD={{ grafana_admin_password }}
+      - GF_SERVER_DOMAIN={{ grafana_fqdn }}
+      # Atrás do reverse_proxy (https, porta {{ grafana_https_port }}). Sem
+      # isso, redirects de OAuth e links absolutos saem em http://grafana:3000.
+      - GF_SERVER_ROOT_URL={{ grafana_root_url }}
+      # --- SSO via Authelia (OIDC / generic_oauth) ---
+      - GF_AUTH_GENERIC_OAUTH_ENABLED=true
+      - GF_AUTH_GENERIC_OAUTH_NAME=Authelia
+      - GF_AUTH_GENERIC_OAUTH_CLIENT_ID=grafana
+      - GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET={{ grafana_oidc_client_secret }}
+      - GF_AUTH_GENERIC_OAUTH_SCOPES=openid profile email groups
+      - GF_AUTH_GENERIC_OAUTH_AUTH_URL=https://{{ grafana_auth_fqdn }}:{{ grafana_https_port }}/api/oidc/authorization
+      - GF_AUTH_GENERIC_OAUTH_TOKEN_URL=https://{{ grafana_auth_fqdn }}:{{ grafana_https_port }}/api/oidc/token
+      - GF_AUTH_GENERIC_OAUTH_API_URL=https://{{ grafana_auth_fqdn }}:{{ grafana_https_port }}/api/oidc/userinfo
+      - GF_AUTH_GENERIC_OAUTH_LOGIN_ATTRIBUTE_PATH=preferred_username
+      - GF_AUTH_GENERIC_OAUTH_NAME_ATTRIBUTE_PATH=name
+      - GF_AUTH_GENERIC_OAUTH_GROUPS_ATTRIBUTE_PATH=groups
+      # Papel pelo grupo do Authelia: admins->Admin, editors->Editor, resto->Viewer.
+      - "GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH=contains(groups[*], 'admins') && 'Admin' || contains(groups[*], 'editors') && 'Editor' || 'Viewer'"
+      - GF_AUTH_GENERIC_OAUTH_ALLOW_ASSIGN_GRAFANA_ADMIN=true
+      # Cert do edge é autoassinado — Grafana ignora verificação TLS só na
+      # chamada back-channel ao Authelia (lab).
+      - GF_AUTH_GENERIC_OAUTH_TLS_SKIP_VERIFY_INSECURE=true
+      - GF_AUTH_OAUTH_AUTO_LOGIN={{ grafana_oauth_auto_login | string | lower }}
+      - GF_AUTH_DISABLE_LOGIN_FORM={{ grafana_disable_login_form | string | lower }}
+    extra_hosts:
+      # Prometheus roda em network_mode: host (roles/prometheus) — datasource
+      # via host.docker.internal.
+      - "host.docker.internal:host-gateway"
+      # auth.lab -> reverse_proxy:{{ grafana_https_port }} nesta máquina
+      # (back-channel do OIDC resolve o host externo).
+      - "{{ grafana_auth_fqdn }}:{{ grafana_lan_ip }}"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./provisioning:/etc/grafana/provisioning
+    networks:
+      # Rede do stack Wazuh (single-node_default): é por aqui que o
+      # datasource alcança o indexer em https://wazuh.indexer:9200.
+      - wazuh
+      # Rede do edge: o reverse_proxy fala com grafana:3000 por aqui.
+      - edge
+
+networks:
+  wazuh:
+    external: true
+    name: {{ grafana_wazuh_network }}
+  edge:
+    external: true
+    name: {{ grafana_edge_network }}
+
+volumes:
+  grafana_data:

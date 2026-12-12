@@ -1,0 +1,6 @@
+{
+    "data-root": "{{ docker_data_root }}"{% if docker_enable_ipv6 %},
+    "ipv6": true,
+    "fixed-cidr-v6": "{{ docker_ipv6_fixed_cidr }}",
+    "ip6tables": true{% endif %}
+}

@@ -1,0 +1,15 @@
+---
+# VM-alvo dedicada pro Caldera. Mesmo molde do roles/linux_target
+# (Debian 12 cloud-init, overlay da imagem base compartilhada), mas
+# separada do linux-target (que é o alvo do Atomic Red Team) pra os
+# testes não se misturarem.
+caldera_target_storage_dir: "{{ libvirt_vm_storage_dir }}"
+caldera_target_image_url: https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-amd64.qcow2
+caldera_target_name: caldera-target
+caldera_target_memory_mb: 2048
+caldera_target_vcpus: 2
+caldera_target_disk_gb: 20
+caldera_target_ip: 10.10.99.21
+caldera_target_gateway: 10.10.99.1
+caldera_target_dns: "{{ dns_lan_ip }}"
+caldera_target_vnc_port: 5921

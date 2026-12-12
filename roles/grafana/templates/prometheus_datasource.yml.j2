@@ -1,0 +1,16 @@
+# Gerenciado pelo Ansible (roles/grafana) — não editar à mão.
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    # uid fixo (em vez do gerado automaticamente) porque o dashboard do
+    # smartctl_exporter (baixado pronto do grafana.com) referencia o
+    # datasource pelo uid literal "prometheus" nos painéis — ver task
+    # de substituição em roles/grafana/tasks/main.yml.
+    uid: prometheus
+    # Prometheus roda em network_mode: host na mesma máquina (ver
+    # roles/prometheus), então não tem nome de container resolvível —
+    # host.docker.internal vem do extra_hosts do compose do Grafana.
+    url: "http://host.docker.internal:{{ prometheus_port }}"
+    isDefault: false

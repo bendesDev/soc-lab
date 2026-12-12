@@ -1,0 +1,87 @@
+---
+- name: Criar diretórios do Grafana
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ grafana_dir }}"
+    - "{{ grafana_dir }}/provisioning/datasources"
+    - "{{ grafana_dir }}/provisioning/dashboards"
+
+- name: Escrever docker-compose.yml do Grafana
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ grafana_dir }}/docker-compose.yml"
+    mode: "0644"
+
+- name: Provisionar datasource do indexer do Wazuh
+  ansible.builtin.template:
+    src: datasource.yml.j2
+    dest: "{{ grafana_dir }}/provisioning/datasources/wazuh.yml"
+    mode: "0644"
+
+- name: Provisionar datasource do Prometheus
+  ansible.builtin.template:
+    src: prometheus_datasource.yml.j2
+    dest: "{{ grafana_dir }}/provisioning/datasources/prometheus.yml"
+    mode: "0644"
+
+- name: Provisionar o provider de dashboards (lê da pasta provisioning/dashboards)
+  ansible.builtin.template:
+    src: dashboards_provider.yml.j2
+    dest: "{{ grafana_dir }}/provisioning/dashboards/dashboards.yml"
+    mode: "0644"
+
+# Dashboard próprio (Business Text pra HTML/CSS, Business Charts pros
+# gráficos), versionado aqui mesmo. Usa a variável ${ds}, que aponta pro
+# datasource provisionado "Wazuh - OpenSearch", e não um uid fixo.
+- name: Provisionar dashboard "Wazuh — Visão SOC (HTML)"
+  ansible.builtin.copy:
+    src: dashboards/wazuh-html.json
+    dest: "{{ grafana_dir }}/provisioning/dashboards/wazuh-html.json"
+    mode: "0644"
+
+# Dashboard "SOC Overview": painéis NATIVOS (stat/timeseries/
+# bargauge/table, sem plugin), queries reais no datasource "Wazuh - OpenSearch"
+# via variável ${ds}. Filosofia de cor: cromo neutro, cor só por
+# threshold de severidade (≤6 neutro, ≥7 âmbar, ≥12 vermelho).
+- name: Provisionar dashboard "SOC Overview"
+  ansible.builtin.copy:
+    src: dashboards/soc-overview.json
+    dest: "{{ grafana_dir }}/provisioning/dashboards/soc-overview.json"
+    mode: "0644"
+
+# Baixados prontos do grafana.com a cada apply — não vale a pena versionar
+# um JSON de milhares de linhas aqui.
+- name: Baixar dashboard "Node Exporter Full" (id 1860, CPU/RAM/disco/rede)
+  ansible.builtin.get_url:
+    url: "https://grafana.com/api/dashboards/1860/revisions/45/download"
+    dest: "{{ grafana_dir }}/provisioning/dashboards/node-exporter-full.json"
+    mode: "0644"
+
+- name: Baixar dashboard do smartctl_exporter (id 20204, saúde SMART dos discos)
+  ansible.builtin.get_url:
+    url: "https://grafana.com/api/dashboards/20204/revisions/1/download"
+    dest: "{{ grafana_dir }}/provisioning/dashboards/smartctl-exporter.json"
+    mode: "0644"
+
+# O JSON baixado do grafana.com referencia o datasource pelo placeholder
+# de import manual (${DS_PROMETHEUS}) — isso só é substituído pela UI
+# quando você importa manualmente escolhendo o datasource na tela;
+# provisionamento por arquivo não passa por esse fluxo, então sem essa
+# troca os painéis ficam sem datasource nenhum. O dashboard "Node
+# Exporter Full" não tem esse problema (usa uma variável de template
+# datasource de verdade, resolvida sozinha em runtime já que só existe
+# um datasource Prometheus cadastrado).
+- name: Apontar o dashboard do smartctl_exporter pro datasource Prometheus provisionado
+  ansible.builtin.replace:
+    path: "{{ grafana_dir }}/provisioning/dashboards/smartctl-exporter.json"
+    regexp: '\$\{DS_PROMETHEUS\}'
+    replace: prometheus
+
+- name: Subir o Grafana
+  community.docker.docker_compose_v2:
+    project_src: "{{ grafana_dir }}"
+    state: present
+  become: true

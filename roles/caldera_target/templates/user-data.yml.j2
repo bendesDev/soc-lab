@@ -1,0 +1,29 @@
+#cloud-config
+# Gerenciado pelo Ansible (roles/caldera_target) — não editar à mão.
+hostname: {{ caldera_target_name }}
+manage_etc_hosts: true
+
+users:
+  - name: labuser
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: ["ALL=(ALL) NOPASSWD:ALL"]
+    lock_passwd: false
+    ssh_authorized_keys:
+      - {{ caldera_target_ssh_pubkey }}
+
+chpasswd:
+  expire: false
+  list: |
+    labuser:{{ caldera_target_password }}
+ssh_pwauth: true
+
+package_update: true
+packages:
+  - auditd
+  - qemu-guest-agent
+  - curl
+
+runcmd:
+  - systemctl enable --now qemu-guest-agent
+  - systemctl enable --now auditd

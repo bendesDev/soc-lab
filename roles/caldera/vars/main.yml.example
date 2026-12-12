@@ -1,0 +1,8 @@
+---
+# Copie para vars/main.yml (gitignored) e preencha com as senhas reais.
+# vars/main.yml carrega sozinho, com prioridade sobre defaults/.
+#
+# Logins da UI do Caldera. 'red' = operador (lança os ataques);
+# 'blue' = visão defensiva.
+caldera_red_password: "TROQUE_AQUI"
+caldera_blue_password: "TROQUE_AQUI"

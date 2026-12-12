@@ -1,0 +1,89 @@
+---
+- name: Instalar pacotes de virtualização (QEMU/KVM, libvirt, virt-install, UEFI, vTPM)
+  community.general.pacman:
+    name: "{{ libvirt_packages }}"
+    state: present
+  become: true
+
+- name: Adicionar labuser aos grupos libvirt e kvm
+  # Necessário pra usar virsh/virt-viewer sem sudo. Só faz efeito numa
+  # sessão de login nova (o usuário precisa deslogar/logar de novo).
+  ansible.builtin.user:
+    name: labuser
+    groups:
+      - libvirt
+      - kvm
+    append: true
+  become: true
+
+- name: Escrever o script que espera a bridge do pentest_lab existir
+  ansible.builtin.template:
+    src: wait-for-pentest-bridge.sh.j2
+    dest: /usr/local/bin/wait-for-pentest-bridge.sh
+    mode: "0755"
+  become: true
+
+- name: Criar diretório de drop-in do systemd pro libvirtd
+  ansible.builtin.file:
+    path: /etc/systemd/system/libvirtd.service.d
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: "Fazer o libvirtd esperar o Docker (+ a bridge do pentest_lab) antes de religar as VMs com autostart"
+  # Sem isso, no boot o libvirtd tenta religar win11-a/b e linux-target
+  # antes do Docker recriar a bridge da rede pentest_lab — falha
+  # silenciosa, as três VMs ficam desligadas até alguém notar e ligar
+  # na mão. ExecStartPre roda o wait-for-pentest-bridge.sh antes do
+  # libvirtd de fato iniciar (e portanto antes do autostart disparar).
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/libvirtd.service.d/override.conf
+    content: |
+      # Gerenciado pelo Ansible (roles/libvirt) — não editar à mão.
+      [Unit]
+      After=docker.service
+      Wants=docker.service
+
+      [Service]
+      ExecStartPre=/usr/local/bin/wait-for-pentest-bridge.sh
+    mode: "0644"
+  become: true
+  register: libvirtd_override
+
+- name: Recarregar unidades do systemd após o drop-in do libvirtd
+  ansible.builtin.systemd:
+    daemon_reload: true
+  become: true
+  when: libvirtd_override is changed
+
+- name: Habilitar e iniciar o libvirtd
+  ansible.builtin.systemd:
+    name: libvirtd.service
+    enabled: true
+    state: started
+  become: true
+
+- name: "Deixar qemu:///system como padrão do virsh (senão o comando cai sozinho em qemu:///session, uma instância vazia por usuário)"
+  ansible.builtin.lineinfile:
+    path: /etc/libvirt/libvirt.conf
+    regexp: '^#?uri_default\s*='
+    line: 'uri_default = "qemu:///system"'
+  become: true
+
+- name: Garantir que a rede "default" do libvirt (NAT) está ativa
+  # Não é usada pelas VMs do lab (elas vão direto na bridge do
+  # pentest_lab), mas o libvirt reclama/loga erros se ela não existir.
+  community.libvirt.virt_net:
+    name: default
+    state: active
+    autostart: true
+  become: true
+
+- name: Criar diretório de armazenamento das VMs
+  ansible.builtin.file:
+    path: "{{ libvirt_vm_storage_dir }}"
+    state: directory
+    owner: labuser
+    group: labuser
+    mode: "0755"
+  become: true

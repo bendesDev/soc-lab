@@ -1,0 +1,35 @@
+---
+# === SEGREDOS DO AUTHELIA ===
+# Copie este arquivo para vars/main.yml (gitignored) e preencha. Nada
+# aqui vai pro git. Gere cada segredo aleatório com (64 chars):
+#   docker run --rm authelia/authelia:4.38.17 \
+#     authelia crypto rand --length 64 --charset alphanumeric
+
+authelia_jwt_secret: "TROQUE_AQUI"              # reset de senha
+authelia_session_secret: "TROQUE_AQUI"          # cookie de sessão
+authelia_storage_encryption_key: "TROQUE_AQUI"  # criptografa o sqlite
+authelia_oidc_hmac_secret: "TROQUE_AQUI"        # assina tokens OIDC
+
+# --- Segredo do cliente Grafana (DOIS valores do MESMO segredo) ---
+# 1) gere um segredo:   ...authelia crypto rand --length 48
+# 2) o Grafana usa o valor EM TEXTO:
+authelia_oidc_grafana_client_secret_plain: "TROQUE_AQUI"
+# 3) o Authelia guarda o HASH — gere com:
+#      docker run --rm authelia/authelia:4.38.17 \
+#        authelia crypto hash generate pbkdf2 --password 'O_SEGREDO_EM_TEXTO'
+#    e cole o digest inteiro ($pbkdf2-sha512$...) aqui:
+authelia_oidc_grafana_client_secret_hash: "TROQUE_AQUI"
+
+# --- Usuário(s) do portal: a SUA SENHA ÚNICA ---
+# Gere o hash da senha (argon2id):
+#   docker run --rm authelia/authelia:4.38.17 \
+#     authelia crypto hash generate argon2 --password 'SUA_SENHA'
+# O campo 'groups' vira o claim que o Grafana mapeia pra papel:
+#   admins -> Admin | editors -> Editor | (resto) -> Viewer
+authelia_users:
+  - username: labuser
+    displayname: "Seu Nome"
+    email: "voce@exemplo.com"
+    password_hash: "TROQUE_AQUI"   # $argon2id$v=19$m=65536,t=3,p=4$...
+    groups:
+      - admins

@@ -1,0 +1,9 @@
+---
+# augenrules --load recompila rules.d e carrega no kernel sem derrubar
+# o auditd (não perde eventos). Exige que a config NÃO esteja imutável
+# (-e 2); se estiver, só aplica após reboot — por isso o default do lab
+# é mutável.
+- name: Recarregar regras do auditd
+  ansible.builtin.command: augenrules --load
+  become: true
+  changed_when: true

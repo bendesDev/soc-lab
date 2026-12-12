@@ -1,0 +1,5 @@
+---
+# Container do Wazuh manager (stack single-node em roles/soc_lab).
+wazuh_manager_container: single-node-wazuh.manager-1
+# Caminho do ruleset local dentro do manager.
+wazuh_rules_dest: /var/ossec/etc/rules/local_rules.xml

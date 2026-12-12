@@ -1,0 +1,20 @@
+# Gerenciado pelo Ansible (roles/authelia) — não editar à mão.
+services:
+  authelia:
+    image: authelia/authelia:{{ authelia_image_tag }}
+    container_name: {{ authelia_container_name }}
+    restart: always
+    # Sem publicar porta no host: só o reverse_proxy (mesma rede edge)
+    # fala com o Authelia, em http://authelia:9091. Quem expõe https é o
+    # proxy (auth.lab).
+    expose:
+      - "9091"
+    volumes:
+      - {{ authelia_dir }}/config:/config
+    networks:
+      - edge
+
+networks:
+  edge:
+    external: true
+    name: {{ authelia_edge_network }}

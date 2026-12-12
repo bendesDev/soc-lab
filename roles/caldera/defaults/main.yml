@@ -1,0 +1,36 @@
+---
+# MITRE Caldera — plataforma de emulação de adversário (C2 do lab).
+# Roda no laptop, junto do Wazuh/Kali, dentro da rede pentest_lab pra
+# alcançar os agentes nas VMs-alvo.
+caldera_dir: /home/labuser/soc-lab/caldera
+caldera_src_dir: "{{ caldera_dir }}/src"
+
+# Fixado numa release estável (não 'master'): >= 5.1.0 por causa da
+# CVE-2025-27364 (RCE). 5.3.0 é a última estável (abr/2025). A imagem é
+# construída localmente do fonte — o GHCR deles pode estar desatualizado.
+caldera_version: "5.3.0"
+caldera_repo: https://github.com/apache/caldera.git
+caldera_image: "caldera:{{ caldera_version }}"
+# full = funciona offline (empacota os plugins emu/atomic). slim baixa
+# sob demanda.
+caldera_variant: full
+
+caldera_container_name: caldera
+# Porta da UI web + contato HTTP (onde o Sandcat faz beacon), publicada
+# no laptop.
+caldera_port: 8888
+
+# IP fixo na pentest_lab (10.10.99.0/24). Ao lado do manager do Wazuh
+# (.6). Os agentes nas VMs falam com o Caldera nesse IP.
+caldera_pentest_ip: 10.10.99.7
+pentest_network_name: pentest_lab
+
+# Portas extras dos outros "contacts" do Caldera. A maioria dos testes
+# usa só o HTTP (8888); as outras ficam prontas caso você use TCP/UDP/
+# websocket/DNS beacons.
+caldera_contact_ports:
+  - "7010:7010"       # contato TCP
+  - "7010:7010/udp"
+  - "7011:7011/udp"   # contato UDP
+  - "7012:7012"       # contato websocket
+  - "8853:8853/udp"   # contato DNS

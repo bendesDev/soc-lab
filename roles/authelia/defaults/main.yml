@@ -1,0 +1,33 @@
+---
+authelia_dir: /home/labuser/soc-lab/authelia
+authelia_container_name: authelia
+authelia_port: 9091
+# Versão FIXA de propósito: o schema de configuração do Authelia muda
+# entre minors (o que roda aqui foi escrito pro 4.38.x). Subir de versão
+# é um passo deliberado — revalide a config (a role roda
+# `authelia validate-config` sozinha a cada apply).
+authelia_image_tag: "4.38.17"
+
+# Rede Docker compartilhada entre proxy <-> authelia <-> grafana, pra
+# resolverem uns aos outros por nome (grafana:3000, authelia:9091).
+# Criada por esta role (roda antes do grafana no play 'local').
+authelia_edge_network: edge
+
+# Domínios .lab (resolvidos pelo dnsmasq do laptop, roles/dns). dns_domain
+# é default do role dns (não global), então pode não estar no escopo
+# desta role — default inline pra 'lab'.
+authelia_lab_domain: "{{ dns_domain | default('lab') }}"
+authelia_fqdn: "auth.{{ authelia_lab_domain }}"
+# A 443 deste laptop é do dashboard do Wazuh — o edge usa 8443. A porta
+# entra nas URLs (OIDC/redirect) porque não é a padrão.
+authelia_https_port: 8443
+authelia_portal_url: "https://{{ authelia_fqdn }}:{{ authelia_https_port }}"
+authelia_default_redirect: "https://grafana.{{ authelia_lab_domain }}:{{ authelia_https_port }}"
+
+# Cliente OIDC do Grafana.
+authelia_oidc_grafana_client_id: grafana
+authelia_oidc_grafana_redirect: "https://grafana.{{ authelia_lab_domain }}:{{ authelia_https_port }}/login/generic_oauth"
+
+# Política de acesso padrão (deny) + regra do Grafana (one_factor; mude
+# pra two_factor quando configurar MFA no portal).
+authelia_grafana_policy: one_factor

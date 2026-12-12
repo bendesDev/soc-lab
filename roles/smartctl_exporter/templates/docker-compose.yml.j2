@@ -1,0 +1,20 @@
+# Gerenciado pelo Ansible (roles/smartctl_exporter) — não editar à mão.
+#
+# privileged + user root de propósito: smartctl precisa mandar comandos
+# ATA/SCSI direto pro dispositivo (ioctl), que CAP_SYS_RAWIO sozinho não
+# cobre pra todo tipo de disco (SATA via -d sat bloqueia ATA_12/ATA_16
+# pra quem não é root, mesmo com a capability). Sem flag de dispositivo:
+# ele mesmo escaneia (smartctl --scan) e expõe métricas de tudo que
+# achar em /dev.
+services:
+  smartctl-exporter:
+    image: prometheuscommunity/smartctl-exporter:latest
+    container_name: smartctl-exporter
+    restart: unless-stopped
+    privileged: true
+    user: root
+    network_mode: host
+    volumes:
+      - /dev:/dev:ro
+    command:
+      - "--web.listen-address=:{{ smartctl_exporter_port }}"

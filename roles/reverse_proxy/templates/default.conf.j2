@@ -1,0 +1,87 @@
+# Gerenciado pelo Ansible (roles/reverse_proxy) — não editar à mão.
+# DNS embutido do Docker: resolve os nomes de serviço (grafana, authelia)
+# em runtime, então o nginx sobe mesmo que um upstream esteja de pé mais
+# tarde (sem falha de start por nome não resolvido).
+resolver 127.0.0.11 ipv6=off valid=30s;
+
+# Suporte a WebSocket (Grafana Live).
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# HTTP -> HTTPS (na porta 8443, não padrão — precisa estar na URL)
+server {
+    listen 80;
+    server_name grafana.{{ reverse_proxy_lab_domain }} auth.{{ reverse_proxy_lab_domain }};
+    return 301 https://$host:{{ reverse_proxy_https_port }}$request_uri;
+}
+
+# --- Portal do Authelia (auth.lab) ---
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name auth.{{ reverse_proxy_lab_domain }};
+
+    ssl_certificate     /etc/nginx/certs/edge.crt;
+    ssl_certificate_key /etc/nginx/certs/edge.key;
+
+    location / {
+        set $up_authelia authelia:9091;
+        proxy_pass http://$up_authelia;
+        # $http_host preserva a porta (:8443) — o Authelia monta o issuer
+        # OIDC e os redirects a partir desses headers.
+        proxy_set_header Host              $http_host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host  $http_host;
+        proxy_set_header X-Forwarded-Port  {{ reverse_proxy_https_port }};
+        proxy_set_header X-Forwarded-For   $remote_addr;
+        proxy_set_header X-Real-IP         $remote_addr;
+    }
+}
+
+# --- Grafana (grafana.lab) com injeção de identidade visual ---
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name grafana.{{ reverse_proxy_lab_domain }};
+
+    ssl_certificate     /etc/nginx/certs/edge.crt;
+    ssl_certificate_key /etc/nginx/certs/edge.key;
+
+    # Assets de marca servidos pelo próprio proxy (CSS/JS/imagens do
+    # restyle). Fica em {{ reverse_proxy_dir }}/brand no host.
+    location /brand/ {
+        alias /usr/share/nginx/brand/;
+        expires 1h;
+        access_log off;
+    }
+
+    location / {
+        set $up_grafana grafana:3000;
+        proxy_pass http://$up_grafana;
+
+        proxy_set_header Host              $http_host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host  $http_host;
+        proxy_set_header X-Forwarded-Port  {{ reverse_proxy_https_port }};
+        proxy_set_header X-Forwarded-For   $remote_addr;
+        proxy_set_header X-Real-IP         $remote_addr;
+
+        # WebSocket (Grafana Live / streaming).
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade    $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+
+{% if reverse_proxy_inject_css %}
+        # === Injeção da identidade visual ===
+        # Desliga gzip do upstream (sub_filter só opera em corpo não
+        # comprimido) e injeta a folha de estilo + script antes do
+        # </head>. O restyle vive em brand/custom.css (versionado).
+        proxy_set_header Accept-Encoding "";
+        sub_filter_once on;
+        sub_filter_types text/html;
+        sub_filter '</head>' '<link rel="stylesheet" href="/brand/custom.css"><script defer src="/brand/custom.js"></script></head>';
+{% endif %}
+    }
+}

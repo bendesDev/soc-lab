@@ -1,0 +1,22 @@
+# Gerenciado pelo Ansible (roles/reverse_proxy) — não editar à mão.
+services:
+  reverse-proxy:
+    image: nginx:{{ reverse_proxy_image_tag }}
+    container_name: {{ reverse_proxy_container_name }}
+    restart: always
+    ports:
+      # 80: redireciona pra https. 8443->443: a 443 do host é do dashboard
+      # do Wazuh, então o HTTPS do edge sai na 8443.
+      - "80:80"
+      - "{{ reverse_proxy_https_port }}:443"
+    volumes:
+      - {{ reverse_proxy_dir }}/conf.d:/etc/nginx/conf.d:ro
+      - {{ reverse_proxy_dir }}/certs:/etc/nginx/certs:ro
+      - {{ reverse_proxy_dir }}/brand:/usr/share/nginx/brand:ro
+    networks:
+      - edge
+
+networks:
+  edge:
+    external: true
+    name: {{ reverse_proxy_edge_network }}

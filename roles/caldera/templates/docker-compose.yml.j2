@@ -1,0 +1,27 @@
+# Gerenciado pelo Ansible (roles/caldera) — não editar à mão.
+services:
+  caldera:
+    image: {{ caldera_image }}
+    container_name: {{ caldera_container_name }}
+    restart: unless-stopped
+    # local.yml sobrepõe o default.yml de dentro da imagem; data/ guarda
+    # agentes compilados, resultados de operação, etc. (persistente).
+    volumes:
+      - ./src/conf/local.yml:/usr/src/app/conf/local.yml:ro
+      - caldera_data:/usr/src/app/data
+    ports:
+      - "{{ caldera_port }}:{{ caldera_port }}"
+{% for p in caldera_contact_ports %}
+      - "{{ p }}"
+{% endfor %}
+    networks:
+      pentest_lab:
+        ipv4_address: {{ caldera_pentest_ip }}
+
+networks:
+  # Mesma rede isolada do Wazuh/Kali/VMs (roles/pentest_network).
+  pentest_lab:
+    external: true
+
+volumes:
+  caldera_data:

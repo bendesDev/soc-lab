@@ -1,0 +1,11 @@
+version: 2
+ethernets:
+  primary:
+    match:
+      name: "en*"
+    dhcp4: false
+    addresses:
+      - {{ caldera_target_ip }}/24
+    gateway4: {{ caldera_target_gateway }}
+    nameservers:
+      addresses: [{{ caldera_target_dns }}]

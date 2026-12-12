@@ -1,0 +1,72 @@
+---
+- name: Criar diretórios do reverse proxy
+  ansible.builtin.file:
+    path: "{{ reverse_proxy_dir }}/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - conf.d
+    - certs
+    - brand
+
+# Certificado autoassinado do edge. SANs
+# pros dois hosts .lab + localhost + IP da LAN. Importe o .crt no navegador
+# (ou aceite a exceção) — é lab.
+- name: Gerar chave privada do certificado do edge
+  community.crypto.openssl_privatekey:
+    path: "{{ reverse_proxy_dir }}/certs/edge.key"
+    type: RSA
+    size: 2048
+    mode: "0600"
+
+- name: Gerar CSR do certificado do edge
+  community.crypto.openssl_csr:
+    path: "{{ reverse_proxy_dir }}/certs/edge.csr"
+    privatekey_path: "{{ reverse_proxy_dir }}/certs/edge.key"
+    common_name: "grafana.{{ reverse_proxy_lab_domain }}"
+    subject_alt_name:
+      - "DNS:grafana.{{ reverse_proxy_lab_domain }}"
+      - "DNS:auth.{{ reverse_proxy_lab_domain }}"
+      - "DNS:localhost"
+      - "IP:{{ reverse_proxy_lan_ip }}"
+      - "IP:127.0.0.1"
+
+- name: Gerar certificado autoassinado do edge
+  community.crypto.x509_certificate:
+    path: "{{ reverse_proxy_dir }}/certs/edge.crt"
+    privatekey_path: "{{ reverse_proxy_dir }}/certs/edge.key"
+    csr_path: "{{ reverse_proxy_dir }}/certs/edge.csr"
+    provider: selfsigned
+    selfsigned_not_after: "+3650d"
+
+- name: Escrever a config do nginx (rotas + injeção de CSS)
+  ansible.builtin.template:
+    src: default.conf.j2
+    dest: "{{ reverse_proxy_dir }}/conf.d/default.conf"
+    mode: "0644"
+
+- name: Publicar os assets de marca (restyle versionado)
+  ansible.builtin.copy:
+    src: brand/
+    dest: "{{ reverse_proxy_dir }}/brand/"
+    mode: "0644"
+
+- name: Escrever docker-compose.yml do reverse proxy
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ reverse_proxy_dir }}/docker-compose.yml"
+    mode: "0644"
+
+- name: Subir o reverse proxy
+  community.docker.docker_compose_v2:
+    project_src: "{{ reverse_proxy_dir }}"
+    state: present
+  become: true
+
+# Recarrega o nginx sem recriar o container (mudança só de conf/brand).
+- name: Recarregar o nginx (config nova)
+  community.docker.docker_container_exec:
+    container: "{{ reverse_proxy_container_name }}"
+    command: nginx -s reload
+  become: true
+  changed_when: true

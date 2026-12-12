@@ -1,0 +1,8 @@
+---
+wazuh_manager_container: single-node-wazuh.manager-1
+pentest_network_name: pentest_lab
+
+# Só faz sentido em hosts físicos que realmente rodam Docker — os
+# alvos do pentest_lab não têm nada pra monitorar aqui. Ligado por
+# variável de role em site.yml, não por padrão.
+wazuh_agent_docker_monitoring: false

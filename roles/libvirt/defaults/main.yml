@@ -1,0 +1,23 @@
+---
+libvirt_packages:
+  - qemu-full
+  - libvirt
+  - virt-install
+  - virt-manager
+  - edk2-ovmf
+  - swtpm
+  - libosinfo
+  - osinfo-db
+  - python-lxml # community.libvirt precisa disso pro Ansible falar com o libvirt
+  - wimlib # inspecionar o install.wim da ISO (índices de edição)
+  - libisoburn # xorriso, pra gerar o ISO do autounattend.xml
+
+# Troque pra um disco/partição maior se tiver — thin-provisioning, só
+# ocupa o que for de fato escrito.
+libvirt_vm_storage_dir: /var/lib/libvirt/vms
+
+# Mesmo default de roles/pentest_network e roles/windows_vm — repetido
+# aqui porque esta role roda antes delas no site.yml, então os
+# defaults delas ainda não existem quando o wait-for-pentest-bridge.sh
+# é gerado.
+pentest_network_name: pentest_lab

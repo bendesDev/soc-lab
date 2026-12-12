@@ -1,0 +1,51 @@
+---
+# Entrega a integração custom-n8n + o bloco <integration> no ossec.conf do
+# manager por docker cp/exec e recarrega com wazuh-control restart. NÃO
+# recria o container (recreate derruba a rede pentest_lab — mesmo cuidado
+# do roles/wazuh_rules). O n8n precisa estar de pé e o dispatcher publicado
+# (webhook /webhook/wazuh-alert vivo) pra integração não cair em 404.
+
+- name: Checksum do custom-n8n versionado
+  ansible.builtin.stat:
+    path: "{{ role_path }}/files/custom-n8n"
+    checksum_algorithm: sha256
+  register: _n8n_src
+
+- name: Checksum do custom-n8n atual no manager
+  ansible.builtin.command: "docker exec {{ wazuh_manager_container }} sha256sum /var/ossec/integrations/custom-n8n"
+  register: _n8n_dst
+  changed_when: false
+  failed_when: false
+
+- name: Copiar o script custom-n8n pro manager (se mudou)
+  ansible.builtin.command: >-
+    docker cp {{ role_path }}/files/custom-n8n
+    {{ wazuh_manager_container }}:/var/ossec/integrations/custom-n8n
+  register: _n8n_copied
+  when: _n8n_src.stat.checksum not in (_n8n_dst.stdout | default(''))
+
+- name: Ajustar permissões do custom-n8n (root:wazuh 0750)
+  ansible.builtin.command: "docker exec {{ wazuh_manager_container }} {{ item }}"
+  loop:
+    - chown root:wazuh /var/ossec/integrations/custom-n8n
+    - chmod 750 /var/ossec/integrations/custom-n8n
+  changed_when: false
+  when: _n8n_copied is changed
+
+- name: Copiar o helper de inserção no ossec.conf pro manager
+  ansible.builtin.command: >-
+    docker cp {{ role_path }}/files/ensure-integration.py
+    {{ wazuh_manager_container }}:/tmp/ensure-integration.py
+  changed_when: false
+
+- name: Inserir (idempotente) o bloco <integration> no ossec.conf
+  ansible.builtin.command: >-
+    docker exec {{ wazuh_manager_container }}
+    /var/ossec/framework/python/bin/python3 /tmp/ensure-integration.py
+    {{ wazuh_n8n_integration_name }} {{ wazuh_n8n_hook_url }} {{ wazuh_n8n_min_level }}
+  register: _n8n_block
+  changed_when: "'inserted' in _n8n_block.stdout"
+
+- name: Recarregar o manager (wazuh-control restart) se script/config mudou
+  ansible.builtin.command: "docker exec {{ wazuh_manager_container }} /var/ossec/bin/wazuh-control restart"
+  when: (_n8n_copied is changed) or (_n8n_block is changed)

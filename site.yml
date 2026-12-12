@@ -1,0 +1,66 @@
+---
+- name: Configura esta máquina
+  hosts: local
+  become: false
+  roles:
+    - { role: packages, tags: packages }
+    - { role: dns, tags: dns }
+    - { role: docker, tags: docker }
+    - { role: soc_lab, tags: soc_lab }
+    - { role: wazuh_rules, tags: wazuh_rules }
+    # Edge do Grafana: SSO + proxy + restyle. authelia cria a rede 'edge'
+    # (external) antes do grafana; o grafana depende também da rede
+    # single-node_default (soc_lab, acima). Acesso: https://grafana.lab:8443
+    # (a 443 é do dashboard do Wazuh).
+    - { role: authelia, tags: [authelia, edge] }
+    - { role: reverse_proxy, tags: [reverse_proxy, edge] }
+    - { role: grafana, tags: grafana }
+    # Automação de workflows (n8n): entra na rede single-node_default pra
+    # puxar alertas do indexer do Wazuh. Caso de uso inicial: alerta SOC →
+    # Telegram.
+    - { role: n8n, tags: n8n }
+    # Integração do Wazuh → webhook do n8n (empurra alertas nível ≥7 pro
+    # dispatcher do mini-SOAR). Depois do n8n (o webhook precisa existir).
+    # Edita o ossec.conf do manager via docker cp + wazuh-control restart,
+    # SEM recriar o container (igual roles/wazuh_rules).
+    - { role: wazuh_n8n, tags: [wazuh_n8n, n8n] }
+    - { role: caldera, tags: caldera }
+    - { role: wazuh_syslog, tags: wazuh_syslog }
+    - { role: wazuh_agent, tags: wazuh_agent }
+    # Estação de trabalho + host Docker: só execve de usuário humano
+    # (auid>=UID_MIN), senão o exec dos containers afoga o Wazuh.
+    - { role: auditd_rules, tags: auditd_rules, auditd_rules_execve_user_only: true }
+    - { role: node_exporter, tags: node_exporter }
+    - { role: smartctl_exporter, tags: smartctl_exporter }
+    - { role: prometheus, tags: prometheus }
+    - { role: pentest_network, tags: pentest_network }
+    - { role: kali, tags: kali }
+    - { role: libvirt, tags: libvirt }
+    - { role: windows_vm, tags: windows_vm }
+    - { role: linux_target, tags: linux_target }
+    - { role: caldera_target, tags: caldera_target }
+
+- name: Configura as VMs Windows do pentest_lab (via WinRM)
+  hosts: windows_vms
+  become: false
+  roles:
+    - { role: sysmon, tags: sysmon }
+    - { role: atomic_red_team_windows, tags: atomic_red_team }
+
+- name: Configura o alvo Linux do pentest_lab (via SSH)
+  hosts: linux_targets
+  become: false
+  roles:
+    - { role: wazuh_agent_linux, tags: wazuh_agent_linux }
+    - { role: auditd_rules, tags: auditd_rules }
+    - { role: atomic_red_team_linux, tags: atomic_red_team }
+
+- name: Configura o alvo do Caldera (via SSH)
+  # Só o agente Wazuh — quem ataca aqui é o Caldera (agente Sandcat,
+  # entregue pela UI dele), não o Atomic Red Team. Os TTPs que o Caldera
+  # rodar aparecem no Wazuh e no dashboard wazuh-html do Grafana.
+  hosts: caldera_targets
+  become: false
+  roles:
+    - { role: wazuh_agent_linux, tags: wazuh_agent_linux }
+    - { role: auditd_rules, tags: auditd_rules }

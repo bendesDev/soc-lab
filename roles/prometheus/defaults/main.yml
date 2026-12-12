@@ -1,0 +1,14 @@
+---
+prometheus_dir: /home/labuser/soc-lab/prometheus
+prometheus_port: 9090
+prometheus_container_name: prometheus
+
+# Retenção curta pra não transformar o TSDB num problema de espaço.
+# Aumentar se sobrar folga de disco.
+prometheus_retention: 30d
+
+# network_mode: host (ver docker-compose.yml.j2) — só assim "localhost"
+# no scrape config chega nos exporters da própria máquina, que também
+# rodam em host. Efeito colateral: o Grafana (rede Docker separada,
+# roles/grafana) não fala com ele por nome de container; usa
+# host.docker.internal (extra_hosts: host-gateway).

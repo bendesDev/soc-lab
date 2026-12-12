@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SOC LAB — símbolo (favicon), monocromático sobre fundo escuro. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SOC LAB">
+  <rect x="0" y="0" width="64" height="64" rx="14" fill="#0b0c0e"/>
+  <path d="M32 11 L50 22 L50 42 L32 53 L14 42 L14 22 Z"
+        fill="#e6e8ea" fill-opacity="0.05"
+        stroke="#e6e8ea" stroke-width="2.6" stroke-linejoin="round"/>
+  <polyline points="19,32 26,32 30,23 35,41 39,32 46,32"
+            fill="none" stroke="#e6e8ea" stroke-width="2.6"
+            stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

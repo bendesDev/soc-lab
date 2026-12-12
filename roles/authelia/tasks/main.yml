@@ -1,0 +1,77 @@
+---
+- name: Criar diretório de config do Authelia
+  ansible.builtin.file:
+    path: "{{ authelia_dir }}/config"
+    state: directory
+    mode: "0750"
+
+# Rede compartilhada do edge (proxy <-> authelia <-> grafana). Criada
+# aqui porque esta role roda antes do grafana no play 'local'; as
+# outras a referenciam como external.
+- name: Garantir a rede Docker 'edge'
+  community.docker.docker_network:
+    name: "{{ authelia_edge_network }}"
+    state: present
+  become: true
+
+# Chave do emissor OIDC: auto-gerada e persistida (se apagar, os tokens
+# já emitidos invalidam — como o crypt_salt do Caldera). Fica fora do git.
+- name: Gerar chave privada RSA do emissor OIDC
+  community.crypto.openssl_privatekey:
+    path: "{{ authelia_dir }}/config/oidc.issuer.key"
+    type: RSA
+    size: 2048
+    mode: "0600"
+
+- name: Ler a chave do emissor OIDC
+  ansible.builtin.slurp:
+    src: "{{ authelia_dir }}/config/oidc.issuer.key"
+  register: _oidc_key
+
+- name: Expor a chave do emissor como variável (pro template)
+  ansible.builtin.set_fact:
+    authelia_oidc_issuer_key_pem: "{{ _oidc_key.content | b64decode }}"
+
+- name: Escrever a base de usuários (hashes argon2, vindos de vars)
+  ansible.builtin.template:
+    src: users_database.yml.j2
+    dest: "{{ authelia_dir }}/config/users_database.yml"
+    mode: "0640"
+
+- name: Escrever configuration.yml do Authelia
+  ansible.builtin.template:
+    src: configuration.yml.j2
+    dest: "{{ authelia_dir }}/config/configuration.yml"
+    mode: "0640"
+
+# Auto-validação: schema errado estoura AQUI (no apply), não em runtime.
+# O entrypoint da imagem já é `authelia`, então passamos só o subcomando.
+# rc != 0 = config inválida -> o apply para aqui.
+- name: Validar a config do Authelia
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - "-v"
+      - "{{ authelia_dir }}/config:/config:ro"
+      - "authelia/authelia:{{ authelia_image_tag }}"
+      - authelia
+      - validate-config
+      - --config
+      - /config/configuration.yml
+  become: true
+  register: _authelia_validate
+  changed_when: false
+
+- name: Escrever docker-compose.yml do Authelia
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ authelia_dir }}/docker-compose.yml"
+    mode: "0644"
+
+- name: Subir o Authelia
+  community.docker.docker_compose_v2:
+    project_src: "{{ authelia_dir }}"
+    state: present
+  become: true

@@ -1,0 +1,28 @@
+---
+dns_domain: lab
+# IP desta máquina na rede local (Wi-Fi, wlan0). Vem de DHCP — se mudar,
+# atualize aqui e rode o playbook de novo (ver nota no README).
+dns_lan_ip: 192.168.1.10
+dns_listen_addresses:
+  - 127.0.0.1
+  - "{{ dns_lan_ip }}"
+dns_upstream_servers:
+  - 1.1.1.1
+  - 9.9.9.9
+
+# Registros do domínio .lab. Adicione um item aqui pra cada novo serviço
+# do laboratório (Grafana, Graylog, etc.).
+dns_records:
+  - name: "wazuh.{{ dns_domain }}"
+    ip: "{{ dns_lan_ip }}"
+  - name: "grafana.{{ dns_domain }}"
+    # Vai via reverse_proxy em https://grafana.lab:8443 (a 443 é do
+    # dashboard do Wazuh).
+    ip: "{{ dns_lan_ip }}"
+  - name: "auth.{{ dns_domain }}"
+    # Portal/OIDC do Authelia (roles/authelia), atrás do reverse_proxy
+    # neste laptop (https://auth.lab:8443). SSO do Grafana aponta pra cá.
+    ip: "{{ dns_lan_ip }}"
+  - name: "caldera.{{ dns_domain }}"
+    # Caldera roda neste laptop (roles/caldera), UI publicada na :8888.
+    ip: "{{ dns_lan_ip }}"

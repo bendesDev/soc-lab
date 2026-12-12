@@ -1,0 +1,24 @@
+# Gerenciado pelo Ansible (roles/node_exporter) — não editar à mão.
+#
+# network_mode: host + pid: host de propósito: node_exporter precisa ver
+# as interfaces de rede e processos reais da máquina, não os de dentro
+# de um namespace isolado. /proc, /sys e / montados só leitura, apontado
+# via --path.* pro node_exporter saber que são o host de verdade (senão
+# ele lê os do próprio container, que são só o do container).
+services:
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: node-exporter
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      - "--path.procfs=/host/proc"
+      - "--path.sysfs=/host/sys"
+      - "--path.rootfs=/rootfs"
+      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
+      - "--web.listen-address=:{{ node_exporter_port }}"

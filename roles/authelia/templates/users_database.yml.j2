@@ -1,0 +1,14 @@
+# Gerenciado pelo Ansible (roles/authelia) — não editar à mão.
+# Usuários vêm de authelia_users (vars/main.yml, gitignored). As senhas
+# são hashes argon2id gerados fora daqui — texto puro nunca passa pelo git.
+users:
+{% for u in authelia_users %}
+  {{ u.username }}:
+    displayname: "{{ u.displayname }}"
+    password: "{{ u.password_hash }}"
+    email: "{{ u.email }}"
+    groups:
+{% for g in u.groups %}
+      - {{ g }}
+{% endfor %}
+{% endfor %}

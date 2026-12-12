@@ -1,0 +1,24 @@
+---
+n8n_dir: /home/labuser/soc-lab/n8n
+n8n_container_name: n8n
+
+# Versão FIXA (não 'latest') — igual ao resto do repo: atualizar é um
+# evento consciente (muda comportamento/UI, migra o schema do banco).
+# Linha v2 estável. Tags: https://hub.docker.com/r/n8nio/n8n/tags
+n8n_image_tag: "2.46.3"
+
+# Porta publicada no host. 5678 é o default do n8n e está livre neste
+# laptop (3000 Grafana, 443 dashboard Wazuh, 8443/80 reverse_proxy).
+n8n_port: 5678
+
+# Host/IP por onde você acessa o n8n (LAN deste laptop). Entra nas URLs
+# que o n8n gera (editor, webhooks de entrada).
+n8n_host: "192.168.1.10"
+
+n8n_timezone: "UTC"
+
+# Rede do stack Wazuh (external, criada pelo compose do single-node).
+# O n8n entra nela pra alcançar o indexer em https://wazuh.indexer:9200
+# e puxar alertas — caso de uso inicial "alerta SOC → Telegram". A saída
+# pra internet (API do Telegram) funciona normal mesmo nessa rede.
+n8n_wazuh_network: single-node_default

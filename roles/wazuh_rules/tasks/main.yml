@@ -1,0 +1,42 @@
+---
+# As regras locais do manager são versionadas aqui e entregues ao
+# container por docker cp. NÃO recriamos o container (um recreate derruba
+# a conexão do manager com a rede pentest_lab — ver roles/pentest_network);
+# recarregamos com wazuh-control restart interno, que reinicia só os
+# processos do OSSEC e preserva as redes.
+
+- name: Checksum do local_rules.xml versionado
+  ansible.builtin.stat:
+    path: "{{ role_path }}/files/local_rules.xml"
+    checksum_algorithm: sha256
+  register: _local_rules_src
+
+- name: Checksum do local_rules.xml atual no manager
+  ansible.builtin.command: "docker exec {{ wazuh_manager_container }} sha256sum {{ wazuh_rules_dest }}"
+  register: _manager_rules_sum
+  changed_when: false
+  failed_when: false
+
+- name: Copiar o local_rules.xml para o manager (só se mudou)
+  ansible.builtin.command: >-
+    docker cp {{ role_path }}/files/local_rules.xml
+    {{ wazuh_manager_container }}:{{ wazuh_rules_dest }}
+  register: _rules_copied
+  when: _local_rules_src.stat.checksum not in (_manager_rules_sum.stdout | default(''))
+
+- name: Ajustar dono do ruleset (wazuh:wazuh)
+  ansible.builtin.command: "docker exec {{ wazuh_manager_container }} chown wazuh:wazuh {{ wazuh_rules_dest }}"
+  changed_when: false
+  when: _rules_copied is changed
+
+# Gate de segurança: testa a carga de regras/decoders ANTES de recarregar.
+# Se o XML estiver inválido, o analysisd -t retorna != 0 e o play aborta
+# aqui, sem reiniciar o manager com uma config quebrada.
+- name: Testar a config do analysisd
+  ansible.builtin.command: "docker exec {{ wazuh_manager_container }} /var/ossec/bin/wazuh-analysisd -t"
+  changed_when: false
+  when: _rules_copied is changed
+
+- name: Recarregar o manager (wazuh-control restart, sem recriar o container)
+  ansible.builtin.command: "docker exec {{ wazuh_manager_container }} /var/ossec/bin/wazuh-control restart"
+  when: _rules_copied is changed

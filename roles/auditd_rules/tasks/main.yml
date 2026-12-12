@@ -1,0 +1,64 @@
+---
+# Nome do pacote difere por distro: Debian/Ubuntu = "auditd",
+# Arch/CachyOS e RHEL = "audit". O serviço systemd é "auditd" nos dois.
+- name: Definir o nome do pacote do auditd conforme a distro
+  ansible.builtin.set_fact:
+    _auditd_pkg: "{{ 'auditd' if ansible_os_family == 'Debian' else 'audit' }}"
+
+- name: Garantir o auditd instalado
+  ansible.builtin.package:
+    name: "{{ _auditd_pkg }}"
+    state: present
+  become: true
+
+- name: Detectar UID_MIN do host (/etc/login.defs)
+  ansible.builtin.command: awk '/^UID_MIN/{print $2}' /etc/login.defs
+  register: _login_uid_min
+  changed_when: false
+  check_mode: false
+
+- name: Usar o UID_MIN do host (fallback no default da role)
+  ansible.builtin.set_fact:
+    auditd_uid_min: "{{ _login_uid_min.stdout | trim }}"
+  when: _login_uid_min.stdout | trim | length > 0
+
+# No lab o ruleset do Neo23x0 é a fonte autoritativa: o augenrules
+# concatena TODOS os *.rules de rules.d, então regras soltas de outros
+# pacotes poluiriam/entrariam em conflito com o -D inicial. Removemos as
+# demais e mantemos só o nosso audit.rules.
+- name: Listar outras regras em rules.d
+  ansible.builtin.find:
+    paths: /etc/audit/rules.d
+    patterns: "*.rules"
+    excludes: "audit.rules"
+  register: _other_rules
+  become: true
+  when: auditd_rules_purge_others
+
+- name: Remover regras conflitantes de rules.d
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ _other_rules.files | default([]) }}"
+  loop_control:
+    label: "{{ item.path }}"
+  become: true
+  notify: Recarregar regras do auditd
+  when: auditd_rules_purge_others
+
+- name: Instalar o audit.rules (base Neo23x0)
+  ansible.builtin.template:
+    src: audit.rules.j2
+    dest: /etc/audit/rules.d/audit.rules
+    owner: root
+    group: root
+    mode: "0640"
+  become: true
+  notify: Recarregar regras do auditd
+
+- name: Garantir o auditd ativo e habilitado
+  ansible.builtin.service:
+    name: auditd
+    state: started
+    enabled: true
+  become: true

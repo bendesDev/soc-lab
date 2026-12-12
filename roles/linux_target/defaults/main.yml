@@ -1,0 +1,11 @@
+---
+linux_target_storage_dir: "{{ libvirt_vm_storage_dir }}"
+linux_target_image_url: https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-amd64.qcow2
+linux_target_name: linux-target
+linux_target_memory_mb: 2048
+linux_target_vcpus: 2
+linux_target_disk_gb: 20
+linux_target_ip: 10.10.99.20
+linux_target_gateway: 10.10.99.1 # mesmo gateway do resto da pentest_network_subnet
+linux_target_dns: "{{ dns_lan_ip }}"
+linux_target_vnc_port: 5920

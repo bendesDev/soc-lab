@@ -1,0 +1,14 @@
+---
+wazuh_manager_container: single-node-wazuh.manager-1
+
+# Webhook do dispatcher do n8n. O manager e o n8n estão na MESMA rede
+# docker (single-node_default), então o manager alcança o n8n pelo nome
+# do container. NÃO usar o IP de LAN/porta publicada aqui.
+wazuh_n8n_hook_url: "http://n8n:5678/webhook/wazuh-alert"
+
+# Nível mínimo de alerta que é empurrado pro n8n. 7 = "atenção" pra cima
+# (mesma régua do dashboard SOC Overview). Abaixo disso o volume é alto
+# demais pra acionar playbook (o top rule do lab é nível 6, ~477/dia).
+wazuh_n8n_min_level: 7
+
+wazuh_n8n_integration_name: custom-n8n

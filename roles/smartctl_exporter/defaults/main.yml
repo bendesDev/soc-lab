@@ -1,0 +1,3 @@
+---
+smartctl_exporter_dir: "{{ ansible_env.HOME }}/soc-lab/smartctl-exporter"
+smartctl_exporter_port: 9633

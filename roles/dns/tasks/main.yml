@@ -1,0 +1,103 @@
+---
+- name: Criar diretório de configuração adicional do dnsmasq
+  ansible.builtin.file:
+    path: /etc/dnsmasq.d
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Criar diretório de drop-in do systemd para o dnsmasq
+  ansible.builtin.file:
+    path: /etc/systemd/system/dnsmasq.service.d
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: "Esperar a rede estar de fato online antes do dnsmasq subir (evita crash-loop no boot/resume: o unit padrão do Arch só tem After=network.target, que não garante que o IP estático já foi atribuído pelo NetworkManager)"
+  # O unit original do dnsmasq já tem Before=network-online.target (dele
+  # próprio contribuir pra esse target ficar pronto). Fazer o dnsmasq
+  # esperar After=network-online.target por cima disso cria um ciclo
+  # direto (A antes de B, B depois de A) — tentar "limpar" o Before=
+  # herdado com atribuição vazia não funcionou na prática (confirmado
+  # via `systemctl show -p Before`, o valor não some do efetivo).
+  # Fix de verdade: esperar o SERVIÇO que garante o IP
+  # (NetworkManager-wait-online.service), não o TARGET — isso não
+  # conflita com o Before=network-online.target original, porque não é
+  # o mesmo unit.
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/dnsmasq.service.d/override.conf
+    content: |
+      # Gerenciado pelo Ansible (roles/dns) — não editar à mão.
+      [Unit]
+      After=NetworkManager-wait-online.service
+      Wants=NetworkManager-wait-online.service
+    mode: "0644"
+  become: true
+  register: dnsmasq_override
+  notify: Restart dnsmasq
+
+- name: Recarregar unidades do systemd após o drop-in
+  ansible.builtin.systemd:
+    daemon_reload: true
+  become: true
+  when: dnsmasq_override is changed
+
+- name: Garantir que o NetworkManager-wait-online está habilitado (necessário pro network-online.target funcionar de verdade)
+  ansible.builtin.systemd:
+    name: NetworkManager-wait-online.service
+    enabled: true
+  become: true
+
+- name: Limpar estado "failed" do dnsmasq, se houver (deixado por um crash-loop antigo — sem isso o systemd não tenta subir de novo sozinho)
+  ansible.builtin.command: systemctl reset-failed dnsmasq
+  become: true
+  changed_when: false
+  failed_when: false
+
+- name: Escrever registros do domínio {{ dns_domain }}
+  ansible.builtin.template:
+    src: lab-hosts.j2
+    dest: /etc/dnsmasq.d/lab-hosts
+    mode: "0644"
+  become: true
+  notify: Restart dnsmasq
+
+- name: Configurar dnsmasq
+  ansible.builtin.template:
+    src: dnsmasq.conf.j2
+    dest: /etc/dnsmasq.conf
+    mode: "0644"
+  become: true
+  notify: Restart dnsmasq
+
+- name: Habilitar e iniciar o dnsmasq
+  ansible.builtin.systemd:
+    name: dnsmasq
+    enabled: true
+    state: started
+  become: true
+
+- name: Criar diretório de drop-in do systemd-resolved
+  ansible.builtin.file:
+    path: /etc/systemd/resolved.conf.d
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Rotear consultas do domínio {{ dns_domain }} para o dnsmasq local
+  ansible.builtin.copy:
+    dest: /etc/systemd/resolved.conf.d/lab.conf
+    content: |
+      # Gerenciado pelo Ansible (roles/dns) — não editar à mão.
+      [Resolve]
+      DNS=127.0.0.1
+      Domains=~{{ dns_domain }}
+    mode: "0644"
+  become: true
+  notify: Restart systemd-resolved
+
+- name: Aplicar handlers desta role imediatamente
+  # Sem isso, os restarts só rodariam no fim do playbook inteiro — se uma
+  # role depois desta falhar (ex.: soc_lab), dnsmasq/systemd-resolved
+  # ficam com a config nova escrita em disco mas nunca recarregada.
+  ansible.builtin.meta: flush_handlers

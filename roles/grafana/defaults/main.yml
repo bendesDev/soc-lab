@@ -1,0 +1,48 @@
+---
+grafana_dir: /home/labuser/soc-lab/grafana
+grafana_port: 3000
+grafana_container_name: grafana
+# Porta do Prometheus (datasource via host.docker.internal, roles/prometheus
+# roda no mesmo laptop em network_mode: host).
+prometheus_port: 9090
+
+# ⚠️ FIXE a versão. Mantido em 'latest' aqui só pra NÃO mudar sua versão
+# atual sem querer no próximo apply. Fixar (ex.: "11.4.0") é pré-requisito
+# da estabilidade do restyle CSS — a UI usa classes efêmeras do Emotion,
+# então o upgrade é o único evento que pode quebrar o brand/custom.css.
+# Veja a versão que roda hoje:  docker exec grafana grafana server -v
+grafana_image_tag: "latest"
+
+# --- Edge / proxy / SSO (ver roles/reverse_proxy e roles/authelia) ---
+# Grafana roda NESTE laptop (.132), na rede do stack Wazuh. O edge
+# (proxy + authelia) também sobe aqui.
+grafana_edge_network: edge
+# Rede externa do stack Wazuh (single-node), por onde o datasource
+# alcança o indexer. Criada pela role soc_lab (stack do Wazuh).
+grafana_wazuh_network: single-node_default
+grafana_lab_domain: "{{ dns_domain | default('lab') }}"
+grafana_fqdn: "grafana.{{ grafana_lab_domain }}"
+grafana_auth_fqdn: "auth.{{ grafana_lab_domain }}"
+# A 443 do laptop é do dashboard do Wazuh — o edge usa 8443.
+grafana_https_port: 8443
+grafana_root_url: "https://{{ grafana_fqdn }}:{{ grafana_https_port }}"
+# IP da LAN deste laptop — o container resolve auth.lab -> proxy:8443 aqui.
+grafana_lan_ip: "{{ dns_lan_ip | default('192.168.1.10') }}"
+
+# Toggles do SSO. Defaults SEGUROS pro primeiro bring-up (evitam lockout:
+# o login local do Grafana continua disponível enquanto você valida o
+# OIDC). Depois que o "Sign in with Authelia" funcionar, vire os DOIS pra
+# true: aí é senha única, sem tela de login do Grafana.
+grafana_oauth_auto_login: false
+grafana_disable_login_form: false
+
+# Grafana e o indexer do Wazuh rodam no MESMO laptop e compartilham a
+# rede Docker single-node_default — o datasource alcança o indexer por
+# nome de container (wazuh.indexer:9200), não por IP de LAN.
+wazuh_indexer_url: "https://wazuh.indexer:9200"
+wazuh_indexer_username: admin
+# Versão do OpenSearch rodando no indexer (não do Wazuh em si) — o plugin
+# grafana-opensearch-datasource exige um número de versão real aqui
+# (não aceita algo tipo "2.11+"). Confirme com:
+#   docker exec <indexer> curl -sk -u admin:<senha> https://localhost:9200
+wazuh_indexer_version: "2.19.5"

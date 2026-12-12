@@ -1,0 +1,78 @@
+---
+# No Arch/CachyOS o docker já vem instalado pela role packages (pacman).
+# Em distros sem essa role (ex.: Debian), instala aqui via repositório
+# oficial do Docker, não o docker.io/docker-compose da própria distro:
+# este último só empacota o docker-compose v1 (standalone), sem o
+# plugin `docker compose` (v2) que o módulo community.docker.docker_compose_v2
+# (usado pelas roles deste playbook) exige.
+- name: Instalar pré-requisitos do repositório do Docker (Debian)
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - gnupg
+    state: present
+    update_cache: true
+  become: true
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: Adicionar o repositório oficial do Docker (Debian)
+  ansible.builtin.deb822_repository:
+    name: docker
+    types: deb
+    uris: https://download.docker.com/linux/debian
+    suites: "{{ ansible_distribution_release }}"
+    components: stable
+    architectures: amd64
+    signed_by: https://download.docker.com/linux/debian/gpg
+  become: true
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: Instalar Docker (Debian)
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+    state: present
+    update_cache: true
+  become: true
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: Criar diretório de dados do Docker no disco de armazenamento
+  ansible.builtin.file:
+    path: "{{ docker_data_root }}"
+    state: directory
+    mode: "0711"
+  become: true
+
+- name: Criar diretório de configuração do Docker
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Configurar data-root do Docker
+  ansible.builtin.template:
+    src: daemon.json.j2
+    dest: /etc/docker/daemon.json
+    mode: "0644"
+  become: true
+  notify: Restart docker
+
+- name: Adicionar usuário ao grupo docker
+  ansible.builtin.user:
+    name: "{{ docker_user }}"
+    groups: docker
+    append: true
+  become: true
+
+- name: Habilitar e iniciar o serviço docker
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: started
+  become: true

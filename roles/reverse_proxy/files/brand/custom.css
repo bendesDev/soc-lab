@@ -1,0 +1,103 @@
+/* =====================================================================
+   SOC LAB — identidade visual injetada no Grafana pelo reverse_proxy
+   (sub_filter). Fonte da verdade: roles/reverse_proxy/files/brand/custom.css
+   Reaplicar:  ansible-playbook site.yml --tags reverse_proxy --limit local -K
+
+   FILOSOFIA DE COR (decisão do dono):
+   - O cromo (menu, top bar, botões, superfícies) é NEUTRO — grafite +
+     off-white. Sem cor de marca espalhada.
+   - COR só quando exige atenção: crítico (vermelho), aviso (âmbar),
+     ok (verde). São os tokens --attn-*. Use-os em severidade/thresholds,
+     nunca como decoração.
+
+   MANUTENÇÃO:
+   - Grafana 13.2.0 (tag FIXA no role grafana). UI usa Emotion com classes
+     `.css-hash` EFÊMERAS — NÃO mire nelas. Mire seletores ESTÁVEIS
+     (confirmados no bundle 13.2.0):
+       * logo (login e menu) -> img[src*="grafana_icon.svg"]  (troca via custom.js)
+       * botão de login       -> button[data-testid="data-testid Login button"]
+       * menu lateral         -> [data-testid="data-testid Nav menu"]
+       * top bar              -> [data-testid="data-testid Nav toolbar"]
+   ===================================================================== */
+
+:root {
+  /* Neutros (cromo) */
+  --lab-bg:        #0b0c0e;
+  --lab-surface:   #15171a;
+  --lab-surface-2: #1b1e22;
+  --lab-border:    #2a2e34;
+  --lab-ink:       #e6e8ea;
+  --lab-muted:     #9aa0a6;
+  --lab-faint:     #565c64;
+
+  /* Atenção (reservado — só p/ severidade/estado, nunca decoração) */
+  --attn-critical: #f2555a;
+  --attn-warning:  #e3a008;
+  --attn-ok:       #3fb950;
+  --attn-info:     #58a6ff;
+
+  --brand-font: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Tipografia da marca */
+body, .theme-dark, .theme-light { font-family: var(--brand-font) !important; }
+
+/* Logo SOC LAB (o custom.js marca os <img> trocados com .lab-logo) */
+img.lab-logo {
+  width: auto !important;
+  height: auto !important;
+  max-height: 44px !important;
+  max-width: 220px !important;
+}
+img.lab-logo.lab-login {
+  max-height: 88px !important;
+  max-width: 300px !important;
+  margin-bottom: 10px;
+}
+
+/* Botão primário do login -> NEUTRO (off-white, texto escuro). Sem cor. */
+button[data-testid="data-testid Login button"] {
+  background: var(--lab-ink) !important;
+  border: none !important;
+  color: var(--lab-bg) !important;
+  font-weight: 700 !important;
+}
+button[data-testid="data-testid Login button"]:hover { filter: brightness(0.92); }
+
+/* ---------------------------------------------------------------------
+   CHROME DO APP — menu + top bar neutros.
+   --------------------------------------------------------------------- */
+
+/* Menu lateral (mega-menu) */
+[data-testid="data-testid Nav menu"] {
+  background: var(--lab-surface) !important;
+  border-right: 1px solid var(--lab-border) !important;
+}
+
+/* Top bar / breadcrumbs — borda neutra (sem gradiente) */
+[data-testid="data-testid Nav toolbar"] {
+  background: var(--lab-surface) !important;
+  border-bottom: 1px solid var(--lab-border) !important;
+}
+
+/* Item ativo do menu -> destaque NEUTRO (barra off-white + fundo sutil) */
+[data-testid="data-testid Nav menu"] a[aria-current="page"] {
+  box-shadow: inset 3px 0 0 0 var(--lab-ink) !important;
+  background: var(--lab-surface-2) !important;
+}
+
+/* Scrollbar neutra e discreta */
+* { scrollbar-color: var(--lab-faint) transparent; }
+
+/* ---------------------------------------------------------------------
+   ATENÇÃO — a cor entra só aqui. Grafana aplica cor de severidade por
+   configuração de painel/threshold; estes tokens existem pra você usar
+   nos dashboards. Exemplo de uso (classes utilitárias, se quiser aplicar
+   via Text panel ou overrides):
+     .attn-critical { color: var(--attn-critical) !important; }
+     .attn-warning  { color: var(--attn-warning)  !important; }
+     .attn-ok       { color: var(--attn-ok)       !important; }
+   --------------------------------------------------------------------- */
+.attn-critical { color: var(--attn-critical) !important; }
+.attn-warning  { color: var(--attn-warning)  !important; }
+.attn-ok       { color: var(--attn-ok)       !important; }

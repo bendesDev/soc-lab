@@ -1,0 +1,52 @@
+# Gerenciado pelo Ansible (roles/n8n) — não editar à mão.
+#
+# Roda neste laptop, play `local`. Entra na
+# rede single-node_default (a do stack Wazuh) pra alcançar o indexer em
+# https://wazuh.indexer:9200 e puxar alertas — o caso de uso inicial é
+# "alerta SOC → Telegram". A saída pra internet (API do Telegram) funciona
+# normal mesmo nessa rede (egress NAT padrão do bridge).
+#
+# Auth = conta dona do n8n (criada no 1º acesso pela UI). Acesso via LAN
+# (http://{{ n8n_host }}:{{ n8n_port }}) e Tailscale. Como é HTTP puro fora
+# de localhost, N8N_SECURE_COOKIE=false — senão o n8n recusa o login no
+# navegador remoto (manda cookie Secure, que o browser descarta sem HTTPS).
+services:
+  n8n:
+    image: n8nio/n8n:{{ n8n_image_tag }}
+    container_name: {{ n8n_container_name }}
+    restart: unless-stopped
+    ports:
+      - "{{ n8n_port }}:5678"
+    environment:
+      - N8N_HOST={{ n8n_host }}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - N8N_EDITOR_BASE_URL=http://{{ n8n_host }}:{{ n8n_port }}/
+      # Base das URLs de webhook (produção e teste). Nome novo da var
+      # (WEBHOOK_URL virou deprecado no n8n 2.x). É o que o Wazuh usa pra
+      # achar /webhook/wazuh-alert via DNS do docker (nome 'n8n'), mas a
+      # base pública mostrada na UI é esta.
+      - N8N_WEBHOOK_URL=http://{{ n8n_host }}:{{ n8n_port }}/
+      - N8N_SECURE_COOKIE=false
+      - N8N_ENCRYPTION_KEY={{ n8n_encryption_key }}
+      - GENERIC_TIMEZONE={{ n8n_timezone }}
+      - TZ={{ n8n_timezone }}
+      # Task runners: modo recomendado nas versões novas (some o aviso de
+      # deprecação do modo in-process).
+      - N8N_RUNNERS_ENABLED=true
+      # Homelab: sem telemetria, sem survey de onboarding, sem banner.
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_PERSONALIZATION_ENABLED=false
+      - N8N_HIRING_BANNER_ENABLED=false
+    volumes:
+      - n8n_data:/home/node/.n8n
+    networks:
+      - wazuh
+
+networks:
+  wazuh:
+    external: true
+    name: {{ n8n_wazuh_network }}
+
+volumes:
+  n8n_data:
